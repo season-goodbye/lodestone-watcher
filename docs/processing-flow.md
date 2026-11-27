@@ -28,7 +28,9 @@ flowchart TD
     membersOk -->|失敗 / メンテ中| abort([異常終了 exit 1])
     membersOk -->|成功| membersEmpty{メンバー0人?}
     membersEmpty -->|はい| abort
-    membersEmpty -->|いいえ| loop
+    membersEmpty -->|いいえ| membersShort{"総メンバー数の表示あり<br/>かつ 総数 &gt; パースした人数?"}
+    membersShort -->|はい| abort
+    membersShort -->|いいえ| loop
 
     subgraph loop [メンバーごとに順番に処理 1〜2秒間隔]
         fetchBlog[日記一覧 1ページ目を取得] --> blogOk{取得成功?}
@@ -112,6 +114,8 @@ flowchart TD
 |---|---|
 | メンバー一覧の取得失敗 / メンテ中 | 何もせず異常終了（exit 1） |
 | メンバー一覧が0人 | パース崩れとみなして中断（状態の全消去を防ぐ） |
+| 総メンバー数（`.parts__total`）> パースした人数 | 一部メンバーのパース漏れとみなして中断（漏れたメンバーが脱退扱いになるのを防ぐ） |
+| 総メンバー数（`.parts__total`）が取得できない | ガードをスキップして続行（表示がなくなっても動き続けるようにする） |
 | 個別キャラの日記取得失敗（非公開・404など） | スキップ。状態は前回のまま |
 | Discord が 429 を返す | `retry_after` だけ待ってリトライ |
 | Discord 通知失敗 | そのキャラの状態を更新しない → 次回再試行 |
