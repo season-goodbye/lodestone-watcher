@@ -21,7 +21,9 @@ flowchart TD
     loadConfig --> loadState[GCSから状態JSONを読み込み<br/>世代番号も取得]
     loadState --> stateExists{状態JSONあり?}
     stateExists -->|なし| emptyState[空の状態で開始]
-    stateExists -->|あり| fetchMembers
+    stateExists -->|あり| cwlsMatch{状態のCWLS IDが<br/>設定と一致?}
+    cwlsMatch -->|いいえ| abort
+    cwlsMatch -->|はい| fetchMembers
     emptyState --> fetchMembers[CWLSメンバー一覧を取得<br/>全ページ]
 
     fetchMembers --> membersOk{取得成功?}
@@ -34,15 +36,15 @@ flowchart TD
 
     subgraph loop [メンバーごとに順番に処理 1〜2秒間隔]
         fetchBlog[日記一覧 1ページ目を取得] --> blogOk{取得成功?}
-        blogOk -->|失敗 / 非公開| skip[スキップ<br/>状態は前回のまま]
+        blogOk -->|失敗| skip[スキップ<br/>状態は前回のまま]
         blogOk -->|成功| isNew{状態に<br/>存在する?}
-        isNew -->|いいえ 新規メンバー| recordOnly[最新の投稿日時・IDを記録<br/>通知しない]
+        isNew -->|いいえ 新規メンバー| recordOnly[最新の投稿日時・IDを記録<br/>通知しない<br/>保存は後続の保存にまとめる]
         isNew -->|はい| detect["新着判定<br/>投稿日時 &gt; latestPostedAt<br/>かつ IDが notifiedEntryIds にない"]
         detect --> hasNew{新着あり?}
         hasNew -->|なし| nextMember
         hasNew -->|あり| notify[古い順に通知<br/>最大5件]
         notify --> updateState[状態を更新]
-        recordOnly --> saveState
+        recordOnly --> nextMember
         updateState --> saveState[GCSへ保存<br/>ifGenerationMatch]
         saveState --> saveOk{保存成功?}
         saveOk -->|競合| conflict([保存せず終了])
@@ -51,7 +53,9 @@ flowchart TD
     end
 
     nextMember --> removeLeft[CWLSを抜けたメンバーを<br/>状態から削除]
-    removeLeft --> finalSave[GCSへ保存]
+    removeLeft --> dirty{未保存の変更あり?}
+    dirty -->|あり| finalSave[GCSへ保存<br/>ifGenerationMatch]
+    dirty -->|なし| finish
     finalSave --> finish([正常終了])
 ```
 
@@ -116,14 +120,16 @@ flowchart TD
 | メンバー一覧が0人 | パース崩れとみなして中断（状態の全消去を防ぐ） |
 | 総メンバー数（`.parts__total`）> パースした人数 | 一部メンバーのパース漏れとみなして中断（漏れたメンバーが脱退扱いになるのを防ぐ） |
 | 総メンバー数（`.parts__total`）が取得できない | ガードをスキップして続行（表示がなくなっても動き続けるようにする） |
-| 個別キャラの日記取得失敗（非公開・404など） | スキップ。状態は前回のまま |
+| 状態 JSON の `cwlsId` が設定の `CWLS_ID` と異なる | 状態を上書きせず異常終了（CWLS ごとに `STATE_OBJECT` を分ける） |
+| 個別キャラの日記取得失敗（404など） | スキップ。状態は前回のまま（日記が非公開・0件の場合は失敗ではなく「記事0件」として扱う） |
 | Discord が 429 を返す | `retry_after` だけ待ってリトライ |
-| Discord 通知失敗 | そのキャラの状態を更新しない → 次回再試行 |
+| Discord 通知失敗 | 失敗した記事以降は通知せず状態も更新しない（成功した分は保存する）→ 次回再試行 |
 | 状態保存の競合（世代番号不一致） | 保存せず終了 |
 
 ## Design Principles
 
 - **取りこぼしより重複を許容**: 通知成功後〜保存前に異常終了した場合のみ、次回重複通知の可能性がある
-- **キャラ単位で保存**: 重複が起きうる範囲を最小化する
+- **通知したキャラ単位で保存**: 重複が起きうる範囲を最小化する
+- **記録のみの変更はまとめて保存**: 新規メンバーの記録・脱退メンバーの削除は通知を伴わないため、次の保存か最後の保存に相乗りさせる（途中で異常終了しても次回また記録されるだけ）。GCS の同一オブジェクトへの書き込み制限（約1回/秒）も避けられる
 - **通知の上限**: 1キャラあたり1回の実行で最大5件
 - **同時実行の防止**: Cloud Run Jobs は `parallelism=1`、タイムアウト10分。加えて `ifGenerationMatch` で楽観ロック
