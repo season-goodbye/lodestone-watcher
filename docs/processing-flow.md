@@ -1,0 +1,125 @@
+# Processing Flow
+
+FF14 Lodestone の CWLS メンバーの日記更新を検知し、Discord Webhook へ通知する。
+
+## Runtime Overview
+
+```mermaid
+flowchart LR
+    scheduler["Cloud Scheduler<br/>(15分ごと)"] -->|起動| job["Cloud Run Jobs<br/>lodestone-watcher"]
+    job -->|スクレイピング| lodestone["Lodestone"]
+    job -->|状態の読み書き| gcs[("Cloud Storage<br/>state.json")]
+    job -->|Webhook URL取得| secret["Secret Manager"]
+    job -->|通知| discord["Discord Webhook"]
+```
+
+## Main Flow
+
+```mermaid
+flowchart TD
+    start([開始]) --> loadConfig[設定読み込み<br/>環境変数 + Secret]
+    loadConfig --> loadState[GCSから状態JSONを読み込み<br/>世代番号も取得]
+    loadState --> stateExists{状態JSONあり?}
+    stateExists -->|なし| emptyState[空の状態で開始]
+    stateExists -->|あり| fetchMembers
+    emptyState --> fetchMembers[CWLSメンバー一覧を取得<br/>全ページ]
+
+    fetchMembers --> membersOk{取得成功?}
+    membersOk -->|失敗 / メンテ中| abort([異常終了 exit 1])
+    membersOk -->|成功| membersEmpty{メンバー0人?}
+    membersEmpty -->|はい| abort
+    membersEmpty -->|いいえ| loop
+
+    subgraph loop [メンバーごとに順番に処理 1〜2秒間隔]
+        fetchBlog[日記一覧 1ページ目を取得] --> blogOk{取得成功?}
+        blogOk -->|失敗 / 非公開| skip[スキップ<br/>状態は前回のまま]
+        blogOk -->|成功| isNew{状態に<br/>存在する?}
+        isNew -->|いいえ 新規メンバー| recordOnly[最新の投稿日時・IDを記録<br/>通知しない]
+        isNew -->|はい| detect["新着判定<br/>投稿日時 &gt; latestPostedAt<br/>かつ IDが notifiedEntryIds にない"]
+        detect --> hasNew{新着あり?}
+        hasNew -->|なし| nextMember
+        hasNew -->|あり| notify[古い順に通知<br/>最大5件]
+        notify --> updateState[状態を更新]
+        recordOnly --> saveState
+        updateState --> saveState[GCSへ保存<br/>ifGenerationMatch]
+        saveState --> saveOk{保存成功?}
+        saveOk -->|競合| conflict([保存せず終了])
+        saveOk -->|成功| nextMember[次のメンバーへ]
+        skip --> nextMember
+    end
+
+    nextMember --> removeLeft[CWLSを抜けたメンバーを<br/>状態から削除]
+    removeLeft --> finalSave[GCSへ保存]
+    finalSave --> finish([正常終了])
+```
+
+## Notification Flow
+
+```mermaid
+flowchart TD
+    entries[新着記事 古い順 最大5件] --> post[Webhook へ POST<br/>Embed 1記事1件]
+    post --> status{レスポンス}
+    status -->|2xx| record[notifiedEntryIds に追加<br/>latestPostedAt を更新]
+    status -->|429| wait[retry_after だけ待機] --> post
+    status -->|その他エラー| stop[以降の記事は通知しない<br/>状態も更新しない → 次回再試行]
+    record --> more{次の記事あり?}
+    more -->|あり| post
+    more -->|なし| done([完了])
+```
+
+### Embed Format
+
+| 項目 | 内容 |
+|---|---|
+| author | キャラ名 + アイコン（キャラページへリンク） |
+| title | 日記タイトル（日記URLへリンク） |
+| description | 日記URL |
+| timestamp | 投稿日時 |
+
+## State Schema
+
+```json
+{
+  "version": 1,
+  "cwlsId": "xxxxxxxx",
+  "updatedAt": "2026-11-27T12:00:00Z",
+  "members": {
+    "12345678": {
+      "characterId": "12345678",
+      "name": "Alice Example",
+      "blogListUrl": "https://jp.finalfantasyxiv.com/lodestone/character/12345678/blog/",
+      "latestPostedAt": 1764200000,
+      "notifiedEntryIds": ["a1b2c3...", "d4e5f6..."]
+    }
+  }
+}
+```
+
+- `latestPostedAt`: 記録済みの最新投稿日時（UNIX秒）
+- `notifiedEntryIds`: 通知済みの日記ID（直近20件のみ保持）
+
+## Detection Rules
+
+| ケース | 挙動 |
+|---|---|
+| 状態にいないメンバー（初回・新規加入） | 最新の投稿日時・IDを記録のみ。通知しない |
+| 既存メンバー | `投稿日時 > latestPostedAt` かつ `ID ∉ notifiedEntryIds` を新着とする |
+| CWLSを抜けたメンバー | 状態から削除（再加入時は新規扱い） |
+
+## Error Handling
+
+| 状況 | 挙動 |
+|---|---|
+| メンバー一覧の取得失敗 / メンテ中 | 何もせず異常終了（exit 1） |
+| メンバー一覧が0人 | パース崩れとみなして中断（状態の全消去を防ぐ） |
+| 個別キャラの日記取得失敗（非公開・404など） | スキップ。状態は前回のまま |
+| Discord が 429 を返す | `retry_after` だけ待ってリトライ |
+| Discord 通知失敗 | そのキャラの状態を更新しない → 次回再試行 |
+| 状態保存の競合（世代番号不一致） | 保存せず終了 |
+
+## Design Principles
+
+- **取りこぼしより重複を許容**: 通知成功後〜保存前に異常終了した場合のみ、次回重複通知の可能性がある
+- **キャラ単位で保存**: 重複が起きうる範囲を最小化する
+- **通知の上限**: 1キャラあたり1回の実行で最大5件
+- **同時実行の防止**: Cloud Run Jobs は `parallelism=1`、タイムアウト10分。加えて `ifGenerationMatch` で楽観ロック

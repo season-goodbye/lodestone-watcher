@@ -1,0 +1,44 @@
+# Implementation Plan
+
+各フェーズは「実装 → テスト → レビュー（ユーザー確認） → コミット」の順で進める。
+
+## Phases
+
+| # | フェーズ | 内容 | 成果物 |
+|---|---|---|---|
+| 0 | Project Setup | npm 初期化、TypeScript 7 / Biome / Vitest の設定、npm scripts、`.gitignore`、`.env.example`、`engines: node>=26` | `package.json`, `tsconfig.json`, `biome.json`, `vitest.config.ts`, `.gitignore`, `.env.example` |
+| 1 | Lodestone Investigation | 実際の HTML を取得して構造を確認（メンバー一覧のページング、日記の投稿日時・ID、非公開時・メンテ時の画面）し、匿名化した fixture として保存 | `test/fixtures/*.html` |
+| 2 | Domain | 型定義、新着判定・新規記録・通知済み記録・脱退メンバー削除の純粋関数 | `src/domain/*` + テスト |
+| 3 | Application | port 定義、ユースケース本体（フロー進行・キャラ単位保存・通知上限） | `src/application/*` + モックでのテスト |
+| 4 | Infrastructure | Lodestone（HTTP・パーサー）、Discord（Embed・429 リトライ）、GCS（世代番号による楽観ロック）、logger | `src/infrastructure/*` + テスト |
+| 5 | Entry Point | 設定読み込み（zod で検証）、依存の組み立て、終了コード、ローカル実行 | `src/main.ts`, `src/config.ts` |
+| 6 | Container & CI | マルチステージ Dockerfile、PR 時の lint / typecheck / test | `Dockerfile`, `.github/workflows/ci.yml` |
+| 7 | GCP Setup & Deployment | gcloud による構築手順（Artifact Registry + 3世代保持ポリシー、GCS、Secret Manager、サービスアカウント、Workload Identity 連携、Cloud Run Jobs、Cloud Scheduler）、自動デプロイ | `README.md`, `.github/workflows/deploy.yml` |
+| 8 | Review | 全体のコードレビュー、ドキュメントとの整合チェック | 修正コミット |
+
+## Configuration
+
+すべての設定は環境変数で受け取る。ローカルでは `.env`（gitignore 対象）を Node 標準の `--env-file` で読み込み、テンプレートとして `.env.example` をコミットする。
+
+| 変数名 | 必須 | デフォルト | 説明 |
+|---|---|---|---|
+| `CWLS_ID` | ✅ | - | 監視対象の CWLS ID（Lodestone の URL `/crossworld_linkshell/<ID>/` の部分） |
+| `DISCORD_WEBHOOK_URL` | ✅ | - | 通知先の Discord Webhook URL（本番は Secret Manager からマウント） |
+| `STATE_BUCKET` | ✅ | - | 状態 JSON を保存する GCS バケット名 |
+| `STATE_OBJECT` | - | `state.json` | 状態 JSON のオブジェクトパス。ローカルでは `local/state.json` などに変えて本番と分離する |
+| `LODESTONE_BASE_URL` | - | `https://jp.finalfantasyxiv.com` | Lodestone のベース URL |
+| `REQUEST_INTERVAL_MS` | - | `1500` | Lodestone へのリクエスト間隔（ミリ秒） |
+| `MAX_NOTIFICATIONS_PER_MEMBER` | - | `5` | 1キャラあたり1回の実行で通知する最大件数 |
+| `LOG_LEVEL` | - | `info` | ログレベル（`debug` / `info` / `warn` / `error`） |
+
+## Local Development
+
+- ローカルでも本物の GCS / Discord を使う
+- GCS の認証は Application Default Credentials（`gcloud auth application-default login`）
+- Discord はテスト用チャンネルの Webhook を使う
+- 実行: `npm run dev`（`tsx --env-file=.env src/main.ts`）
+
+## Test Fixtures
+
+- Lodestone の実 HTML をもとに作成する
+- キャラ名・キャラ ID・日記タイトル・本文・画像 URL などはダミー値に置換し、HTML 構造のみ残す
