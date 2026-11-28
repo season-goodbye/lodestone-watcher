@@ -13,7 +13,7 @@
 | 4 | Infrastructure | Lodestone（HTTP・パーサー）、Discord（Embed・429 リトライ）、GCS（世代番号による楽観ロック）、logger | `src/infrastructure/*` + テスト |
 | 5 | Entry Point | 設定読み込み（zod で検証）、依存の組み立て、終了コード、ローカル実行 | `src/main.ts`, `src/config.ts` |
 | 6 | Container & CI | マルチステージ Dockerfile、PR 時の lint / typecheck / test | `Dockerfile`, `.github/workflows/ci.yml` |
-| 7 | GCP Setup & Deployment | gcloud による構築手順（Artifact Registry + 3世代保持ポリシー、GCS、Secret Manager、サービスアカウント、Workload Identity 連携、Cloud Run Jobs、Cloud Scheduler）、自動デプロイ | `README.md`, `.github/workflows/deploy.yml` |
+| 7 | GCP Setup & Deployment | gcloud による構築手順（Artifact Registry + 3世代保持ポリシー、GCS、Secret Manager、サービスアカウント、Workload Identity 連携、Cloud Run Jobs、Cloud Scheduler）、自動デプロイ | `docs/gcp-setup.md`, `README.md`, `CONTRIBUTING.md`, `.github/workflows/deploy.yml`, `deploy/` |
 | 8 | Review | 全体のコードレビュー、ドキュメントとの整合チェック | 修正コミット |
 
 ## Configuration

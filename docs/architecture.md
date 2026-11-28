@@ -79,16 +79,20 @@ lodestone-watcher/
 │   ├── domain/
 │   ├── application/
 │   └── infrastructure/
-├── docs/
+├── docs/                               # 設計・調査・構築手順・コーディングルール
+├── deploy/
+│   └── artifact-registry-cleanup-policy.json # イメージを直近3世代だけ残すポリシー
 ├── .github/workflows/
-│   ├── ci.yml                          # PR 時: lint / typecheck / test
+│   ├── ci.yml                          # PR / main push 時: lint / typecheck / test / build + Docker ビルド
 │   └── deploy.yml                      # main push 時: build → Artifact Registry → Cloud Run Jobs
 ├── Dockerfile
+├── .dockerignore
 ├── biome.json
 ├── package.json
 ├── tsconfig.json
 ├── vitest.config.ts
-└── README.md
+├── README.md                           # 概要・ローカルでの実行方法
+└── CONTRIBUTING.md                     # 開発の流れ・コミットルール・ビルド・デプロイ
 ```
 
 ## Design Principles
