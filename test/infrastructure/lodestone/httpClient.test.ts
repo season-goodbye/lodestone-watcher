@@ -67,7 +67,9 @@ describe("LodestoneHttpClient", () => {
 
     const error = await client.getHtml("https://example.com/a").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(LodestoneHttpError);
-    expect(error).toMatchObject({ status: 503, url: "https://example.com/a" });
+    expect(error).toMatchObject({ status: 503, url: "https://example.com/a", body: "maintenance" });
+    // 本文はメッセージ（＝ログ）に含めない
+    expect((error as Error).message).not.toContain("maintenance");
   });
 
   it("失敗したリクエストもリクエスト間隔の対象にする", async () => {

@@ -4,6 +4,7 @@ import { LodestoneParseError } from "./parseError.js";
 
 const BLOG_HREF = /\/lodestone\/character\/\d+\/blog\/(\d+)\//;
 const POSTED_AT = /ldst_strftime\((\d+)/;
+const PRIVATE_PAGE_TEXT = "非公開に設定されています";
 
 /**
  * 日記一覧ページをパースする（新しい順）。
@@ -40,4 +41,13 @@ export function parseBlogListPage(html: string, baseUrl: string): BlogEntry[] {
     throw new LodestoneParseError("Blog list has neither entries nor an empty-state message");
   }
   return entries;
+}
+
+/**
+ * キャラクターが非公開に設定されているときのエラーページか（HTTP 403 で返る）。
+ * 404 なども同じエラーページの雛形のため、本文の文言で判別する（日本語版のみ対応）。
+ */
+export function isPrivatePage(html: string): boolean {
+  const $ = cheerio.load(html);
+  return $("body.error__body .error__text").text().includes(PRIVATE_PAGE_TEXT);
 }

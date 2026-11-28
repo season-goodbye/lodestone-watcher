@@ -1,9 +1,9 @@
 import type { CwlsMemberList, LodestoneClient } from "../../application/ports.js";
 import type { BlogEntry } from "../../domain/blogEntry.js";
 import type { Member } from "../../domain/member.js";
-import { parseBlogListPage } from "./blogListParser.js";
+import { isPrivatePage, parseBlogListPage } from "./blogListParser.js";
 import { parseCwlsMemberPage } from "./cwlsMemberParser.js";
-import type { LodestoneHttpClient } from "./httpClient.js";
+import { type LodestoneHttpClient, LodestoneHttpError } from "./httpClient.js";
 import { LodestoneParseError } from "./parseError.js";
 
 /** 無限ループ防止用のページ数上限（1ページ50人） */
@@ -41,7 +41,19 @@ export class HttpLodestoneClient implements LodestoneClient {
     return { members: [...members.values()], reportedTotal };
   }
 
+  /** キャラクターが非公開の場合は、日記0件として扱う */
   async fetchBlogEntries(member: Member): Promise<BlogEntry[]> {
-    return parseBlogListPage(await this.http.getHtml(member.blogListUrl), this.baseUrl);
+    try {
+      return parseBlogListPage(await this.http.getHtml(member.blogListUrl), this.baseUrl);
+    } catch (error) {
+      if (
+        error instanceof LodestoneHttpError &&
+        error.status === 403 &&
+        isPrivatePage(error.body)
+      ) {
+        return [];
+      }
+      throw error;
+    }
   }
 }

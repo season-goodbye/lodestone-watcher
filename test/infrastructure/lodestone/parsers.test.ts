@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseBlogListPage } from "../../../src/infrastructure/lodestone/blogListParser.js";
+import {
+  isPrivatePage,
+  parseBlogListPage,
+} from "../../../src/infrastructure/lodestone/blogListParser.js";
 import { parseCwlsMemberPage } from "../../../src/infrastructure/lodestone/cwlsMemberParser.js";
 import { LodestoneParseError } from "../../../src/infrastructure/lodestone/parseError.js";
 import { BASE_URL, readLodestoneFixture } from "../../helpers/fixtures.js";
@@ -98,5 +101,20 @@ describe("parseBlogListPage", () => {
       "format_date(1767139200",
     );
     expect(() => parseBlogListPage(html, BASE_URL)).toThrow(LodestoneParseError);
+  });
+});
+
+describe("isPrivatePage", () => {
+  it("非公開のエラーページなら true", () => {
+    expect(isPrivatePage(readLodestoneFixture("blog-list-private.html"))).toBe(true);
+  });
+
+  it("日記一覧や、非公開以外のエラーページなら false", () => {
+    expect(isPrivatePage(readLodestoneFixture("blog-list-empty.html"))).toBe(false);
+    const notFound = readLodestoneFixture("blog-list-private.html").replace(
+      "このページは非公開に設定されています。",
+      "お探しのページは見つかりません。",
+    );
+    expect(isPrivatePage(notFound)).toBe(false);
   });
 });

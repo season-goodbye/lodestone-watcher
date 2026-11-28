@@ -9,13 +9,15 @@ export type LodestoneHttpClientOptions = {
   now?: () => number;
 };
 
-/** Lodestone が 2xx 以外を返した（メンテナンス中・404 など） */
+/** Lodestone が 2xx 以外を返した（メンテナンス中・404・非公開ページの 403 など） */
 export class LodestoneHttpError extends Error {
   override readonly name = "LodestoneHttpError";
 
   constructor(
     readonly url: string,
     readonly status: number,
+    /** エラーページの HTML（エラーの種類の判別用。ログには出さない） */
+    readonly body: string,
   ) {
     super(`Lodestone responded with HTTP ${status}: ${url}`);
   }
@@ -53,9 +55,8 @@ export class LodestoneHttpClient {
       signal: AbortSignal.timeout(this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
     if (!response.ok) {
-      // 接続を解放するため本文を読み捨てる
-      await response.body?.cancel();
-      throw new LodestoneHttpError(url, response.status);
+      // エラーページの内容で種類を判別できるよう本文も渡す
+      throw new LodestoneHttpError(url, response.status, await response.text());
     }
     return response.text();
   }

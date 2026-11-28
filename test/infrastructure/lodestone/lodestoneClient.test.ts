@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { LodestoneHttpClient } from "../../../src/infrastructure/lodestone/httpClient.js";
+import {
+  type LodestoneHttpClient,
+  LodestoneHttpError,
+} from "../../../src/infrastructure/lodestone/httpClient.js";
 import { HttpLodestoneClient } from "../../../src/infrastructure/lodestone/lodestoneClient.js";
 import { LodestoneParseError } from "../../../src/infrastructure/lodestone/parseError.js";
 import { BASE_URL, readLodestoneFixture } from "../../helpers/fixtures.js";
@@ -7,18 +10,29 @@ import { BASE_URL, readLodestoneFixture } from "../../helpers/fixtures.js";
 const CWLS_ID = "0123456789abcdef0123456789abcdef01234567";
 const CWLS_URL = `${BASE_URL}/lodestone/crossworld_linkshell/${CWLS_ID}/`;
 
-function fakeHttp(pages: Record<string, string>) {
+/** 文字列なら 200 の HTML、オブジェクトならエラーレスポンス */
+type FakePage = string | { status: number; body: string };
+
+function fakeHttp(pages: Record<string, FakePage>) {
   const requested: string[] = [];
   const http = {
     async getHtml(url: string) {
       requested.push(url);
-      const html = pages[url];
-      if (html === undefined) throw new Error(`unexpected url: ${url}`);
-      return html;
+      const page = pages[url];
+      if (page === undefined) throw new Error(`unexpected url: ${url}`);
+      if (typeof page !== "string") throw new LodestoneHttpError(url, page.status, page.body);
+      return page;
     },
   } as unknown as LodestoneHttpClient;
   return { http, requested };
 }
+
+const member = {
+  characterId: "10000001",
+  name: "Member01 Example",
+  characterUrl: `${BASE_URL}/lodestone/character/10000001/`,
+  blogListUrl: `${BASE_URL}/lodestone/character/10000001/blog/`,
+};
 
 describe("HttpLodestoneClient", () => {
   it("CWLS メンバーを全ページ分取得する", async () => {
@@ -65,19 +79,31 @@ describe("HttpLodestoneClient", () => {
   });
 
   it("メンバーの日記一覧を取得する", async () => {
-    const blogUrl = `${BASE_URL}/lodestone/character/10000001/blog/`;
     const { http, requested } = fakeHttp({
-      [blogUrl]: readLodestoneFixture("blog-list-with-entries.html"),
+      [member.blogListUrl]: readLodestoneFixture("blog-list-with-entries.html"),
     });
 
-    const entries = await new HttpLodestoneClient(http, BASE_URL).fetchBlogEntries({
-      characterId: "10000001",
-      name: "Member01 Example",
-      characterUrl: `${BASE_URL}/lodestone/character/10000001/`,
-      blogListUrl: blogUrl,
-    });
+    const entries = await new HttpLodestoneClient(http, BASE_URL).fetchBlogEntries(member);
 
-    expect(requested).toEqual([blogUrl]);
+    expect(requested).toEqual([member.blogListUrl]);
     expect(entries.map((e) => e.entryId)).toEqual(["5000000", "4999900", "4999800"]);
+  });
+
+  it("キャラクターが非公開なら日記0件として扱う", async () => {
+    const { http } = fakeHttp({
+      [member.blogListUrl]: { status: 403, body: readLodestoneFixture("blog-list-private.html") },
+    });
+
+    const entries = await new HttpLodestoneClient(http, BASE_URL).fetchBlogEntries(member);
+
+    expect(entries).toEqual([]);
+  });
+
+  it("非公開以外の 403 はそのまま投げる", async () => {
+    const { http } = fakeHttp({ [member.blogListUrl]: { status: 403, body: "Forbidden" } });
+
+    await expect(
+      new HttpLodestoneClient(http, BASE_URL).fetchBlogEntries(member),
+    ).rejects.toBeInstanceOf(LodestoneHttpError);
   });
 });
