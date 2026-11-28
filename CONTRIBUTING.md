@@ -15,7 +15,7 @@
    npm run build
    ```
 
-4. Pull Request を作る。CI（[ci.yml](.github/workflows/ci.yml)）の lint / typecheck / test / build と Docker のビルドが通ったらマージする
+4. Pull Request を作る（[Pull Requests](#pull-requests)）。CI（[ci.yml](.github/workflows/ci.yml)）の lint / typecheck / test / build と Docker のビルドが通ったらマージする
 5. main にマージすると自動でデプロイされる（[Deployment](#deployment)）
 
 ## Branches
@@ -87,6 +87,40 @@ read. Delete the existing state object to recreate it.
 - 1コミット1つの関心事にする。機能の変更とリファクタリング、フォーマットの変更は分ける
 - どのコミットでも lint / typecheck / test が通る状態にする（途中のコミットに戻っても動くように）
 - 依存パッケージの追加は、それを使う変更と同じコミットに含める
+
+## Pull Requests
+
+### Title
+
+[Commit Rules](#commit-rules) と同じ形式（`<type>[!]: <subject>`）で、PR 全体の変更を表す。
+
+**ドキュメントやテストの更新だけ** の PR は、タイトルの先頭に `[skip ci]` を付ける。
+
+```
+fix: address review findings
+[skip ci] docs: add AGENTS.md and CLAUDE.md
+```
+
+- マージコミットのメッセージにタイトルが入るため、マージ後の main で CI と Deploy が動かない（コードが変わらないのに、イメージのビルドとデプロイをしない）
+- PR 自体の CI は、通常どおり動く（タイトルでは止まらない）
+
+### Body
+
+```markdown
+## Summary
+- 何を・なぜ変えたか（箇条書き）
+
+## Test plan
+- [x] ローカルで確認したこと（lint / typecheck / test / build、手動での動作確認など）
+- [ ] この PR の CI が通る
+- [ ] マージ後に確認すること（デプロイ後の動作など）
+```
+
+### Merge
+
+- CI が通ってからマージする
+- マージ方法は **マージコミット**（コミットを分けて積んだ経緯を残すため、Squash しない）
+- マージ済みのブランチは削除する
 
 ## Build
 
