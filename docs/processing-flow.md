@@ -39,7 +39,7 @@ flowchart TD
         blogOk -->|失敗| skip[スキップ<br/>状態は前回のまま]
         blogOk -->|成功| isNew{状態に<br/>存在する?}
         isNew -->|いいえ 新規メンバー| recordOnly[最新の投稿日時・IDを記録<br/>通知しない<br/>保存は後続の保存にまとめる]
-        isNew -->|はい| detect["新着判定<br/>投稿日時 &gt; latestPostedAt<br/>かつ IDが notifiedEntryIds にない"]
+        isNew -->|はい| detect["新着判定<br/>投稿日時 &gt; latestPostedAt"]
         detect --> hasNew{新着あり?}
         hasNew -->|なし| nextMember
         hasNew -->|あり| notify[1メッセージにまとめて通知<br/>古い順 最大5件]
@@ -68,7 +68,7 @@ flowchart TD
 flowchart TD
     entries[1メンバーの新着記事<br/>古い順 最大5件] --> post[Webhook へ POST<br/>1メッセージに記事ごとの Embed を並べる]
     post --> status{レスポンス}
-    status -->|2xx| record[全記事を notifiedEntryIds に追加<br/>latestPostedAt を更新]
+    status -->|2xx| record[latestPostedAt を<br/>通知した記事の最新投稿日時に更新]
     status -->|429| wait[retry_after だけ待機] --> post
     status -->|その他エラー / リトライ上限| stop[状態を更新しない<br/>→ 次回まとめて再試行]
     record --> done([完了])
@@ -101,28 +101,33 @@ flowchart TD
   "version": 1,
   "cwlsId": "xxxxxxxx",
   "updatedAt": "2026-11-27T12:00:00Z",
-  "members": {
-    "12345678": {
+  "members": [
+    {
       "characterId": "12345678",
       "name": "Alice Example",
       "blogListUrl": "https://jp.finalfantasyxiv.com/lodestone/character/12345678/blog/",
-      "latestPostedAt": 1764200000,
-      "notifiedEntryIds": ["a1b2c3...", "d4e5f6..."]
+      "latestPostedAt": "2025-11-27T08:33:20+09:00"
     }
-  }
+  ]
 }
 ```
 
-- `latestPostedAt`: 記録済みの最新投稿日時（UNIX秒）
-- `notifiedEntryIds`: 通知済みの日記ID（直近20件のみ保持）
+- `latestPostedAt`: 記録済みの最新投稿日時。手で読み書きしやすいよう ISO 8601（JST、`+09:00`）で保存する（アプリ内では UNIX 秒に変換して比較する。読み込み時は他のオフセットも可）。記事がなければ `null`
+- `members`: 手で読み書きしやすいよう配列で保存する（アプリ内ではキャラ ID をキーにしたオブジェクトに変換する）。同じ `characterId` が重複していれば不正な状態として異常終了する
+- 新着の判定は `latestPostedAt` だけで行い、通知済みの記事 ID は持たない（下記 Detection Rules の制約を許容してシンプルさを優先）
 
 ## Detection Rules
 
 | ケース | 挙動 |
 |---|---|
-| 状態にいないメンバー（初回・新規加入） | 最新の投稿日時・IDを記録のみ。通知しない |
-| 既存メンバー | `投稿日時 > latestPostedAt` かつ `ID ∉ notifiedEntryIds` を新着とする |
+| 状態にいないメンバー（初回・新規加入） | 最新の投稿日時を記録のみ。通知しない |
+| 既存メンバー | `投稿日時 > latestPostedAt` を新着とする |
 | CWLSを抜けたメンバー | 状態から削除（再加入時は新規扱い） |
+
+既知の制約（いずれもまれなため許容する）:
+
+- 通知上限で区切った境目に投稿日時がまったく同じ記事があると、上限を超えた側は通知されない
+- 記事の編集で投稿日時が新しくなる場合、その記事は再通知される（Lodestone の挙動は未確認）
 
 ## Error Handling
 

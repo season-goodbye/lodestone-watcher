@@ -134,14 +134,8 @@ describe("watchBlogUpdates", () => {
       expect(notifier.sent).toEqual([]);
       expect(repository.saveCount).toBe(1);
       expect(repository.state?.cwlsId).toBe(CWLS_ID);
-      expect(repository.state?.members["10000001"]).toMatchObject({
-        latestPostedAt: 1100,
-        notifiedEntryIds: ["100", "101"],
-      });
-      expect(repository.state?.members["10000002"]).toMatchObject({
-        latestPostedAt: null,
-        notifiedEntryIds: [],
-      });
+      expect(repository.state?.members["10000001"]?.latestPostedAt).toBe(1100);
+      expect(repository.state?.members["10000002"]?.latestPostedAt).toBeNull();
       expect(result).toMatchObject({ memberCount: 2, newMemberCount: 2, notifiedEntryCount: 0 });
     });
 
@@ -177,10 +171,7 @@ describe("watchBlogUpdates", () => {
       ]);
       expect(notifier.batches).toEqual([["101", "102"], ["201"]]);
       expect(repository.saveCount).toBe(2);
-      expect(repository.state?.members["10000001"]).toMatchObject({
-        latestPostedAt: 1200,
-        notifiedEntryIds: ["100", "101", "102"],
-      });
+      expect(repository.state?.members["10000001"]?.latestPostedAt).toBe(1200);
       expect(result.notifiedEntryCount).toBe(3);
     });
 
@@ -270,10 +261,7 @@ describe("watchBlogUpdates", () => {
       const result = await watchBlogUpdates(deps, OPTIONS);
 
       expect(repository.saveCount).toBe(0);
-      expect(repository.state?.members["10000001"]).toMatchObject({
-        latestPostedAt: 1000,
-        notifiedEntryIds: ["100"],
-      });
+      expect(repository.state?.members["10000001"]?.latestPostedAt).toBe(1000);
       expect(result).toMatchObject({ notifiedEntryCount: 0, notificationFailedMemberCount: 1 });
     });
   });

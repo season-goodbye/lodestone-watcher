@@ -19,14 +19,12 @@ const state: WatchState = {
       name: "Member01 Example",
       blogListUrl: "https://jp.finalfantasyxiv.com/lodestone/character/10000001/blog/",
       latestPostedAt: 1767225600,
-      notifiedEntryIds: ["5000000"],
     },
     "10000002": {
       characterId: "10000002",
       name: "Member02 Example",
       blogListUrl: "https://jp.finalfantasyxiv.com/lodestone/character/10000002/blog/",
       latestPostedAt: null,
-      notifiedEntryIds: [],
     },
   },
 };
@@ -78,13 +76,54 @@ describe("parseState / serializeState", () => {
     expect(parseState(serializeState(state))).toEqual(state);
   });
 
+  it("JSON 上は members を配列、latestPostedAt を JST の ISO 8601 で書き出す", () => {
+    expect(JSON.parse(serializeState(state))).toEqual({
+      version: 1,
+      cwlsId: state.cwlsId,
+      // updatedAt はそのまま
+      updatedAt: state.updatedAt,
+      members: [
+        {
+          characterId: "10000001",
+          name: "Member01 Example",
+          blogListUrl: "https://jp.finalfantasyxiv.com/lodestone/character/10000001/blog/",
+          latestPostedAt: "2026-01-01T09:00:00+09:00",
+        },
+        {
+          characterId: "10000002",
+          name: "Member02 Example",
+          blogListUrl: "https://jp.finalfantasyxiv.com/lodestone/character/10000002/blog/",
+          latestPostedAt: null,
+        },
+      ],
+    });
+  });
+
+  it("同じキャラ ID が重複していれば InvalidStateError", () => {
+    const json = JSON.parse(serializeState(state));
+    json.members.push({ ...json.members[0], name: "Duplicate" });
+    expect(() => parseState(JSON.stringify(json))).toThrow(/Duplicate characterId: 10000001/);
+  });
+
+  it("latestPostedAt は他のオフセットやミリ秒付きでも読み込める", () => {
+    const json = serializeState(state).replace("2026-01-01T09:00:00+09:00", "2026-01-01T00:00:00.900Z");
+    expect(parseState(json).members["10000001"]?.latestPostedAt).toBe(1767225600);
+  });
+
+  it("latestPostedAt が数値（UNIX 秒）なら InvalidStateError", () => {
+    const json = serializeState(state).replace('"2026-01-01T09:00:00+09:00"', "1767225600");
+    expect(() => parseState(json)).toThrow(InvalidStateError);
+  });
+
   it("JSON として壊れていれば InvalidStateError", () => {
     expect(() => parseState("{")).toThrow(InvalidStateError);
   });
 
   it("スキーマと合わなければ InvalidStateError", () => {
-    const broken = { ...state, members: { "10000001": { characterId: "10000001" } } };
+    const broken = { ...state, members: [{ characterId: "10000001" }] };
     expect(() => parseState(JSON.stringify(broken))).toThrow(InvalidStateError);
+    // 旧形式（キャラ ID をキーにしたオブジェクト）は受け付けない
+    expect(() => parseState(JSON.stringify(state))).toThrow(InvalidStateError);
     expect(() => parseState(JSON.stringify({ ...state, version: 2 }))).toThrow(InvalidStateError);
   });
 });

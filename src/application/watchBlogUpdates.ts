@@ -4,7 +4,7 @@ import {
   createEmptyState,
   detectNewEntries,
   findMemberState,
-  markEntryNotified,
+  markEntriesNotified,
   recordNewMember,
   removeLeftMembers,
   type WatchState,
@@ -154,8 +154,7 @@ async function processMember(
     return { kind: "processed", notifiedCount: 0, failed: true };
   }
 
-  const notifiedAt = now();
-  store.update(newEntries.reduce((state, entry) => markEntryNotified(state, member, entry, notifiedAt), store.state));
+  store.update(markEntriesNotified(store.state, member, newEntries, now()));
   logger.info("Notified new entries", { ...logFields, entryIds });
   return { kind: "processed", notifiedCount: newEntries.length, failed: false };
 }

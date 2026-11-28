@@ -1,17 +1,12 @@
 import type { BlogEntry } from "./blogEntry.js";
 import type { Member } from "./member.js";
 
-/** 1メンバーあたりに保持する通知済み記事 ID の上限 */
-export const NOTIFIED_ENTRY_HISTORY_LIMIT = 20;
-
 export type MemberState = {
   characterId: string;
   name: string;
   blogListUrl: string;
   /** 記録済みの最新投稿日時（UNIX秒）。記事が1件もない場合は null */
   latestPostedAt: number | null;
-  /** 通知済み（または記録済み）の記事 ID。新しいものが末尾 */
-  notifiedEntryIds: string[];
 };
 
 export type WatchState = {
@@ -19,6 +14,7 @@ export type WatchState = {
   cwlsId: string;
   /** ISO 8601 */
   updatedAt: string;
+  /** キャラ ID で引けるようキーをキャラ ID にする（保存形式は infrastructure 側で決める） */
   members: Record<string, MemberState>;
 };
 
@@ -33,56 +29,47 @@ export function findMemberState(state: WatchState, characterId: string): MemberS
 /**
  * 新着記事を判定する。
  *
- * `投稿日時 > latestPostedAt` かつ `notifiedEntryIds に含まれない` 記事を、古い順に最大 `limit` 件返す。
+ * `投稿日時 > latestPostedAt` の記事を、古い順に最大 `limit` 件返す。
  * 上限を超えた分は latestPostedAt より新しいまま残るため、次回の実行で通知される。
  */
 export function detectNewEntries(memberState: MemberState, entries: readonly BlogEntry[], limit: number): BlogEntry[] {
-  const notified = new Set(memberState.notifiedEntryIds);
   const latest = memberState.latestPostedAt;
   return entries
     .filter((entry) => latest === null || entry.postedAt > latest)
-    .filter((entry) => !notified.has(entry.entryId))
     .toSorted(compareByPostedAtAsc)
     .slice(0, limit);
 }
 
 /**
  * 新規メンバー（状態に存在しないメンバー）を記録する。通知はしない前提。
- * 現在の記事をすべて通知済みとして扱う。
+ * 現在の最新記事の投稿日時を記録し、それ以前の記事は通知対象外にする。
  */
 export function recordNewMember(state: WatchState, member: Member, entries: readonly BlogEntry[], now: Date): WatchState {
-  const sorted = entries.toSorted(compareByPostedAtAsc);
   const memberState: MemberState = {
     characterId: member.characterId,
     name: member.name,
     blogListUrl: member.blogListUrl,
-    latestPostedAt: sorted.at(-1)?.postedAt ?? null,
-    notifiedEntryIds: trimHistory(sorted.map((entry) => entry.entryId)),
+    latestPostedAt: latestPostedAtOf(entries, null),
   };
   return putMemberState(state, memberState, now);
 }
 
 /**
- * 記事を通知済みとして記録する。
+ * 記事を通知済みとして記録する（latestPostedAt を進める）。
  * キャラ名・日記一覧 URL も最新の値に更新する。
  */
-export function markEntryNotified(state: WatchState, member: Member, entry: BlogEntry, now: Date): WatchState {
+export function markEntriesNotified(state: WatchState, member: Member, entries: readonly BlogEntry[], now: Date): WatchState {
   const current = findMemberState(state, member.characterId);
   if (current === undefined) {
     throw new Error(`Member state not found: ${member.characterId}`);
   }
-  const latestPostedAt = current.latestPostedAt === null ? entry.postedAt : Math.max(current.latestPostedAt, entry.postedAt);
-  const notifiedEntryIds = current.notifiedEntryIds.includes(entry.entryId)
-    ? current.notifiedEntryIds
-    : trimHistory([...current.notifiedEntryIds, entry.entryId]);
   return putMemberState(
     state,
     {
       ...current,
       name: member.name,
       blogListUrl: member.blogListUrl,
-      latestPostedAt,
-      notifiedEntryIds,
+      latestPostedAt: latestPostedAtOf(entries, current.latestPostedAt),
     },
     now,
   );
@@ -117,8 +104,9 @@ function putMemberState(state: WatchState, memberState: MemberState, now: Date):
   };
 }
 
-function trimHistory(entryIds: readonly string[]): string[] {
-  return entryIds.slice(-NOTIFIED_ENTRY_HISTORY_LIMIT);
+/** 記事の投稿日時と現在値のうち最も新しいもの。どちらもなければ null */
+function latestPostedAtOf(entries: readonly BlogEntry[], current: number | null): number | null {
+  return entries.reduce<number | null>((latest, entry) => (latest === null ? entry.postedAt : Math.max(latest, entry.postedAt)), current);
 }
 
 function compareByPostedAtAsc(a: BlogEntry, b: BlogEntry): number {

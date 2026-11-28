@@ -1,21 +1,61 @@
 import type { Bucket } from "@google-cloud/storage";
 import { z } from "zod";
 import { type LoadedState, StateConflictError, type StateRepository, type StateVersion } from "../../application/ports.js";
-import type { WatchState } from "../../domain/watchState.js";
+import type { MemberState, WatchState } from "../../domain/watchState.js";
+
+/** 状態 JSON 上の投稿日時のタイムゾーン。日本語圏で手で読み書きしやすいよう JST 固定 */
+const JST_OFFSET = "+09:00";
+const JST_OFFSET_SECONDS = 9 * 60 * 60;
+
+/** UNIX 秒 → `2026-01-01T09:00:00+09:00` 形式 */
+function formatJstIso(unixSeconds: number): string {
+  const shifted = new Date((unixSeconds + JST_OFFSET_SECONDS) * 1000);
+  return `${shifted.toISOString().slice(0, 19)}${JST_OFFSET}`;
+}
+
+/**
+ * JSON 上は ISO 8601（JST）、アプリ内では UNIX 秒として扱う日時。
+ * 手で編集しやすいよう、読み込み時は他のオフセットやミリ秒付きも受け付ける
+ */
+const unixSecondsAsJstIso = z.codec(z.iso.datetime({ offset: true }), z.number().int().nonnegative(), {
+  decode: (iso) => Math.floor(Date.parse(iso) / 1000),
+  encode: formatJstIso,
+});
 
 const memberStateSchema = z.object({
   characterId: z.string().min(1),
   name: z.string(),
   blogListUrl: z.url(),
-  latestPostedAt: z.number().int().nonnegative().nullable(),
-  notifiedEntryIds: z.array(z.string().min(1)),
+  latestPostedAt: unixSecondsAsJstIso.nullable(),
 });
+
+/**
+ * JSON 上は配列（手で読み書きしやすい）、アプリ内ではキャラ ID をキーにしたオブジェクトとして扱うメンバー一覧。
+ * 配列では同じキャラが重複しうるため、読み込み時に検証する
+ */
+const membersAsArray = z.codec(
+  z.array(memberStateSchema).superRefine((members, ctx) => {
+    const seen = new Set<string>();
+    for (const [index, member] of members.entries()) {
+      if (seen.has(member.characterId)) {
+        ctx.addIssue({ code: "custom", message: `Duplicate characterId: ${member.characterId}`, path: [index, "characterId"] });
+      }
+      seen.add(member.characterId);
+    }
+  }),
+  // 各要素は配列側のスキーマで検証済み
+  z.record(z.string(), z.custom<MemberState>()),
+  {
+    decode: (members) => Object.fromEntries(members.map((member) => [member.characterId, member])),
+    encode: (members) => Object.values(members),
+  },
+);
 
 const watchStateSchema = z.object({
   version: z.literal(1),
   cwlsId: z.string().min(1),
   updatedAt: z.iso.datetime(),
-  members: z.record(z.string(), memberStateSchema),
+  members: membersAsArray,
 });
 
 /** 状態 JSON が壊れている・スキーマと合わない */
@@ -39,7 +79,7 @@ export function parseState(json: string): WatchState {
 }
 
 export function serializeState(state: WatchState): string {
-  return `${JSON.stringify(state, null, 2)}\n`;
+  return `${JSON.stringify(z.encode(watchStateSchema, state), null, 2)}\n`;
 }
 
 /**

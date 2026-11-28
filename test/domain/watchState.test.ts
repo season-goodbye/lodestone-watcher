@@ -6,8 +6,7 @@ import {
   detectNewEntries,
   findMemberState,
   type MemberState,
-  markEntryNotified,
-  NOTIFIED_ENTRY_HISTORY_LIMIT,
+  markEntriesNotified,
   recordNewMember,
   removeLeftMembers,
   type WatchState,
@@ -35,7 +34,6 @@ const memberState = (overrides: Partial<MemberState> = {}): MemberState => ({
   name: "Member1 Example",
   blogListUrl: "https://jp.finalfantasyxiv.com/lodestone/character/10000001/blog/",
   latestPostedAt: 1000,
-  notifiedEntryIds: ["100"],
   ...overrides,
 });
 
@@ -56,23 +54,17 @@ describe("createEmptyState", () => {
 });
 
 describe("detectNewEntries", () => {
-  it("latestPostedAt より新しく、未通知の記事を古い順に返す", () => {
+  it("latestPostedAt より新しい記事を古い順に返す", () => {
     const entries = [entry(103, 1300), entry(102, 1200), entry(100, 1000), entry(99, 900)];
     expect(detectNewEntries(memberState(), entries, 5).map((e) => e.entryId)).toEqual(["102", "103"]);
-  });
-
-  it("新しくても通知済み ID は除外する", () => {
-    const state = memberState({ notifiedEntryIds: ["100", "102"] });
-    const entries = [entry(103, 1300), entry(102, 1200)];
-    expect(detectNewEntries(state, entries, 5).map((e) => e.entryId)).toEqual(["103"]);
   });
 
   it("latestPostedAt と同じ日時の記事は新着としない", () => {
     expect(detectNewEntries(memberState(), [entry(101, 1000)], 5)).toEqual([]);
   });
 
-  it("latestPostedAt が null（記事なしで記録済み）なら未通知の記事をすべて新着とする", () => {
-    const state = memberState({ latestPostedAt: null, notifiedEntryIds: [] });
+  it("latestPostedAt が null（記事なしで記録済み）なら記事をすべて新着とする", () => {
+    const state = memberState({ latestPostedAt: null });
     const entries = [entry(2, 200), entry(1, 100)];
     expect(detectNewEntries(state, entries, 5).map((e) => e.entryId)).toEqual(["1", "2"]);
   });
@@ -88,33 +80,20 @@ describe("detectNewEntries", () => {
 });
 
 describe("recordNewMember", () => {
-  it("最新の投稿日時と記事 ID を記録する", () => {
+  it("最新の投稿日時を記録する", () => {
     const state = recordNewMember(createEmptyState("cwls", NOW), member(1), [entry(3, 300), entry(1, 100), entry(2, 200)], LATER);
     expect(findMemberState(state, "10000001")).toEqual({
       characterId: "10000001",
       name: "Member1 Example",
       blogListUrl: "https://jp.finalfantasyxiv.com/lodestone/character/10000001/blog/",
       latestPostedAt: 300,
-      notifiedEntryIds: ["1", "2", "3"],
     });
     expect(state.updatedAt).toBe(LATER.toISOString());
   });
 
   it("記事がなければ latestPostedAt は null", () => {
     const state = recordNewMember(createEmptyState("cwls", NOW), member(1), [], LATER);
-    expect(findMemberState(state, "10000001")).toMatchObject({
-      latestPostedAt: null,
-      notifiedEntryIds: [],
-    });
-  });
-
-  it("記事 ID は新しい方から上限件数まで保持する", () => {
-    const entries = Array.from({ length: NOTIFIED_ENTRY_HISTORY_LIMIT + 5 }, (_, i) => entry(i + 1, (i + 1) * 100));
-    const state = recordNewMember(createEmptyState("cwls", NOW), member(1), entries, LATER);
-    const ids = findMemberState(state, "10000001")?.notifiedEntryIds ?? [];
-    expect(ids).toHaveLength(NOTIFIED_ENTRY_HISTORY_LIMIT);
-    expect(ids.at(0)).toBe("6");
-    expect(ids.at(-1)).toBe(String(NOTIFIED_ENTRY_HISTORY_LIMIT + 5));
+    expect(findMemberState(state, "10000001")?.latestPostedAt).toBeNull();
   });
 
   it("元の状態を変更しない", () => {
@@ -124,57 +103,39 @@ describe("recordNewMember", () => {
   });
 });
 
-describe("markEntryNotified", () => {
-  it("記事 ID を末尾に追加し、latestPostedAt を更新する", () => {
-    const state = markEntryNotified(stateWith(memberState()), member(1), entry(101, 1100), LATER);
-    expect(findMemberState(state, "10000001")).toMatchObject({
-      latestPostedAt: 1100,
-      notifiedEntryIds: ["100", "101"],
-    });
+describe("markEntriesNotified", () => {
+  it("latestPostedAt を記事の中で最も新しい投稿日時に進める", () => {
+    const state = markEntriesNotified(stateWith(memberState()), member(1), [entry(101, 1100), entry(102, 1200)], LATER);
+    expect(findMemberState(state, "10000001")?.latestPostedAt).toBe(1200);
     expect(state.updatedAt).toBe(LATER.toISOString());
   });
 
   it("latestPostedAt より古い記事でも latestPostedAt は戻さない", () => {
-    const state = markEntryNotified(stateWith(memberState()), member(1), entry(50, 500), LATER);
+    const state = markEntriesNotified(stateWith(memberState()), member(1), [entry(50, 500)], LATER);
     expect(findMemberState(state, "10000001")?.latestPostedAt).toBe(1000);
   });
 
   it("latestPostedAt が null なら記事の投稿日時になる", () => {
-    const base = stateWith(memberState({ latestPostedAt: null, notifiedEntryIds: [] }));
-    const state = markEntryNotified(base, member(1), entry(1, 100), LATER);
+    const base = stateWith(memberState({ latestPostedAt: null }));
+    const state = markEntriesNotified(base, member(1), [entry(1, 100)], LATER);
     expect(findMemberState(state, "10000001")?.latestPostedAt).toBe(100);
   });
 
-  it("通知済み ID が重複しない", () => {
-    const state = markEntryNotified(stateWith(memberState()), member(1), entry(100, 1000), LATER);
-    expect(findMemberState(state, "10000001")?.notifiedEntryIds).toEqual(["100"]);
-  });
-
-  it("通知済み ID は上限件数を超えたら古いものから捨てる", () => {
-    const ids = Array.from({ length: NOTIFIED_ENTRY_HISTORY_LIMIT }, (_, i) => String(i + 1));
-    const base = stateWith(memberState({ notifiedEntryIds: ids }));
-    const state = markEntryNotified(base, member(1), entry(999, 2000), LATER);
-    const result = findMemberState(state, "10000001")?.notifiedEntryIds ?? [];
-    expect(result).toHaveLength(NOTIFIED_ENTRY_HISTORY_LIMIT);
-    expect(result.at(0)).toBe("2");
-    expect(result.at(-1)).toBe("999");
-  });
-
   it("キャラ名を最新の値に更新する", () => {
-    const state = markEntryNotified(stateWith(memberState()), member(1, "Renamed Example"), entry(101, 1100), LATER);
+    const state = markEntriesNotified(stateWith(memberState()), member(1, "Renamed Example"), [entry(101, 1100)], LATER);
     expect(findMemberState(state, "10000001")?.name).toBe("Renamed Example");
   });
 
   it("状態に存在しないメンバーはエラー", () => {
-    expect(() => markEntryNotified(createEmptyState("cwls", NOW), member(1), entry(1, 100), LATER)).toThrow(
+    expect(() => markEntriesNotified(createEmptyState("cwls", NOW), member(1), [entry(1, 100)], LATER)).toThrow(
       "Member state not found: 10000001",
     );
   });
 
   it("元の状態を変更しない", () => {
     const original = stateWith(memberState());
-    markEntryNotified(original, member(1), entry(101, 1100), LATER);
-    expect(findMemberState(original, "10000001")?.notifiedEntryIds).toEqual(["100"]);
+    markEntriesNotified(original, member(1), [entry(101, 1100)], LATER);
+    expect(findMemberState(original, "10000001")?.latestPostedAt).toBe(1000);
   });
 });
 
