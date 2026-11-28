@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { runWithContext } from "../../src/application/context.js";
 import {
   type CwlsMemberList,
   type LoadedState,
@@ -13,6 +14,7 @@ import {
   CwlsMismatchError,
   MemberListIncompleteError,
   type WatchBlogUpdatesDeps,
+  type WatchBlogUpdatesOptions,
   watchBlogUpdates,
 } from "../../src/application/watchBlogUpdates.js";
 import type { BlogEntry } from "../../src/domain/blogEntry.js";
@@ -93,31 +95,50 @@ class InMemoryStateRepository implements StateRepository {
   }
 }
 
-const silentLogger: Logger = { debug() {}, info() {}, warn() {}, error() {} };
+/** 出したログを記録するロガー */
+class RecordingLogger implements Logger {
+  entries: { level: string; message: string; fields: Record<string, unknown> | undefined }[] = [];
+  debug = this.record("debug");
+  info = this.record("info");
+  warn = this.record("warn");
+  error = this.record("error");
+
+  private record(level: string) {
+    return (message: string, fields?: Record<string, unknown>) => {
+      this.entries.push({ level, message, fields });
+    };
+  }
+
+  find(message: string) {
+    return this.entries.find((entry) => entry.message === message);
+  }
+}
+
+const NOW = new Date("2026-11-27T12:00:00.000Z");
 
 let lodestone: FakeLodestone;
 let notifier: FakeNotifier;
 let repository: InMemoryStateRepository;
+let logger: RecordingLogger;
 let deps: WatchBlogUpdatesDeps;
+
+/** ExecutionContext（ログ・固定時刻）の中でユースケースを実行する */
+const watch = (options: WatchBlogUpdatesOptions = OPTIONS) =>
+  runWithContext({ logger, now: () => NOW }, () => watchBlogUpdates(deps, options));
 
 beforeEach(() => {
   lodestone = new FakeLodestone();
   notifier = new FakeNotifier();
   repository = new InMemoryStateRepository();
-  deps = {
-    lodestone,
-    notifier,
-    stateRepository: repository,
-    logger: silentLogger,
-    now: () => new Date("2026-11-27T12:00:00.000Z"),
-  };
+  logger = new RecordingLogger();
+  deps = { lodestone, notifier, stateRepository: repository };
 });
 
 /** 既存メンバーとして記録済みの状態を用意する */
 async function recordInitialState(members: Member[], blogs: Record<string, BlogEntry[]>) {
   lodestone.members = members;
   lodestone.blogs = new Map(Object.entries(blogs));
-  await watchBlogUpdates(deps, OPTIONS);
+  await watch();
   notifier.sent = [];
   notifier.batches = [];
   repository.saveCount = 0;
@@ -129,7 +150,7 @@ describe("watchBlogUpdates", () => {
       lodestone.members = [member(1), member(2)];
       lodestone.blogs.set("10000001", [entry(101, 1100), entry(100, 1000)]);
 
-      const result = await watchBlogUpdates(deps, OPTIONS);
+      const result = await watch();
 
       expect(notifier.sent).toEqual([]);
       expect(repository.saveCount).toBe(1);
@@ -145,7 +166,7 @@ describe("watchBlogUpdates", () => {
       lodestone.blogs.set("10000001", [entry(101, 1100), entry(100, 1000)]);
       lodestone.blogs.set("10000002", [entry(200, 2000)]);
 
-      await watchBlogUpdates(deps, OPTIONS);
+      await watch();
 
       expect(notifier.sent).toEqual([{ characterId: "10000001", entryId: "101" }]);
       expect(repository.saveCount).toBe(1);
@@ -162,7 +183,7 @@ describe("watchBlogUpdates", () => {
       lodestone.blogs.set("10000001", [entry(102, 1200), entry(101, 1100), entry(100, 1000)]);
       lodestone.blogs.set("10000002", [entry(201, 2100), entry(200, 2000)]);
 
-      const result = await watchBlogUpdates(deps, OPTIONS);
+      const result = await watch();
 
       expect(notifier.sent).toEqual([
         { characterId: "10000001", entryId: "101" },
@@ -178,7 +199,7 @@ describe("watchBlogUpdates", () => {
     it("新着がなければ保存しない", async () => {
       await recordInitialState([member(1)], { "10000001": [entry(100, 1000)] });
 
-      await watchBlogUpdates(deps, OPTIONS);
+      await watch();
 
       expect(notifier.sent).toEqual([]);
       expect(repository.saveCount).toBe(0);
@@ -188,8 +209,8 @@ describe("watchBlogUpdates", () => {
       await recordInitialState([member(1)], { "10000001": [entry(100, 1000)] });
       lodestone.blogs.set("10000001", [entry(101, 1100), entry(100, 1000)]);
 
-      await watchBlogUpdates(deps, OPTIONS);
-      await watchBlogUpdates(deps, OPTIONS);
+      await watch();
+      await watch();
 
       expect(notifier.sent).toEqual([{ characterId: "10000001", entryId: "101" }]);
     });
@@ -199,10 +220,10 @@ describe("watchBlogUpdates", () => {
       lodestone.blogs.set("10000001", [entry(103, 1300), entry(102, 1200), entry(101, 1100), entry(100, 1000)]);
       const options = { ...OPTIONS, maxNotificationsPerMember: 2 };
 
-      await watchBlogUpdates(deps, options);
+      await watch(options);
       expect(notifier.sent.map((s) => s.entryId)).toEqual(["101", "102"]);
 
-      await watchBlogUpdates(deps, options);
+      await watch(options);
       expect(notifier.sent.map((s) => s.entryId)).toEqual(["101", "102", "103"]);
     });
   });
@@ -216,7 +237,7 @@ describe("watchBlogUpdates", () => {
       lodestone.blogErrors.add("10000001");
       lodestone.blogs.set("10000002", [entry(201, 2100), entry(200, 2000)]);
 
-      const result = await watchBlogUpdates(deps, OPTIONS);
+      const result = await watch();
 
       expect(notifier.sent).toEqual([{ characterId: "10000002", entryId: "201" }]);
       expect(repository.state?.members["10000001"]?.latestPostedAt).toBe(1000);
@@ -227,7 +248,7 @@ describe("watchBlogUpdates", () => {
       lodestone.members = [member(1)];
       lodestone.blogErrors.add("10000001");
 
-      await watchBlogUpdates(deps, OPTIONS);
+      await watch();
 
       expect(repository.state?.members["10000001"]).toBeUndefined();
     });
@@ -241,14 +262,14 @@ describe("watchBlogUpdates", () => {
       lodestone.blogs.set("10000002", [entry(201, 2100), entry(200, 2000)]);
       notifier.failingEntryIds.add("101");
 
-      const result = await watchBlogUpdates(deps, OPTIONS);
+      const result = await watch();
 
       expect(notifier.sent).toEqual([{ characterId: "10000002", entryId: "201" }]);
       expect(repository.state?.members["10000001"]?.latestPostedAt).toBe(1000);
       expect(result.notificationFailedMemberCount).toBe(1);
 
       notifier.failingEntryIds.clear();
-      await watchBlogUpdates(deps, OPTIONS);
+      await watch();
 
       expect(notifier.batches).toEqual([["201"], ["101", "102"]]);
     });
@@ -258,11 +279,28 @@ describe("watchBlogUpdates", () => {
       lodestone.blogs.set("10000001", [entry(102, 1200), entry(101, 1100), entry(100, 1000)]);
       notifier.failingEntryIds.add("102");
 
-      const result = await watchBlogUpdates(deps, OPTIONS);
+      const result = await watch();
 
       expect(repository.saveCount).toBe(0);
       expect(repository.state?.members["10000001"]?.latestPostedAt).toBe(1000);
       expect(result).toMatchObject({ notifiedEntryCount: 0, notificationFailedMemberCount: 1 });
+    });
+  });
+
+  describe("ログ", () => {
+    it("メンバーごとの処理のログにはキャラ ID と名前が自動で付く", async () => {
+      await recordInitialState([member(1)], { "10000001": [entry(100, 1000)] });
+      lodestone.blogs.set("10000001", [entry(101, 1100), entry(100, 1000)]);
+
+      await watch();
+
+      expect(logger.find("Notified new entries")?.fields).toEqual({
+        characterId: "10000001",
+        name: "Member1 Example",
+        entryIds: ["101"],
+      });
+      // メンバーの処理の外のログには付かない
+      expect(logger.find("Finished watching blog updates")?.fields).not.toHaveProperty("characterId");
     });
   });
 
@@ -271,7 +309,7 @@ describe("watchBlogUpdates", () => {
       await recordInitialState([member(1), member(2)], {});
       lodestone.members = [member(1)];
 
-      const result = await watchBlogUpdates(deps, OPTIONS);
+      const result = await watch();
 
       expect(Object.keys(repository.state?.members ?? {})).toEqual(["10000001"]);
       expect(repository.saveCount).toBe(1);
@@ -284,7 +322,7 @@ describe("watchBlogUpdates", () => {
       await recordInitialState([member(1)], {});
       lodestone.memberListError = new Error("maintenance");
 
-      await expect(watchBlogUpdates(deps, OPTIONS)).rejects.toThrow("maintenance");
+      await expect(watch()).rejects.toThrow("maintenance");
       expect(repository.saveCount).toBe(0);
     });
 
@@ -292,7 +330,7 @@ describe("watchBlogUpdates", () => {
       await recordInitialState([member(1)], {});
       lodestone.members = [];
 
-      await expect(watchBlogUpdates(deps, OPTIONS)).rejects.toThrow(MemberListIncompleteError);
+      await expect(watch()).rejects.toThrow(MemberListIncompleteError);
       expect(repository.state?.members["10000001"]).toBeDefined();
     });
 
@@ -300,14 +338,14 @@ describe("watchBlogUpdates", () => {
       lodestone.members = [member(1)];
       lodestone.reportedTotal = 2;
 
-      await expect(watchBlogUpdates(deps, OPTIONS)).rejects.toThrow(MemberListIncompleteError);
+      await expect(watch()).rejects.toThrow(MemberListIncompleteError);
       expect(repository.saveCount).toBe(0);
     });
 
     it("状態の CWLS ID が設定と違えば CwlsMismatchError", async () => {
       repository.stored = { state: createEmptyState("another-cwls", new Date()), version: "1" };
 
-      await expect(watchBlogUpdates(deps, OPTIONS)).rejects.toThrow(CwlsMismatchError);
+      await expect(watch()).rejects.toThrow(CwlsMismatchError);
       expect(repository.state?.cwlsId).toBe("another-cwls");
     });
 
@@ -320,7 +358,7 @@ describe("watchBlogUpdates", () => {
       lodestone.blogs.set("10000002", [entry(201, 2100), entry(200, 2000)]);
       repository.forceConflict = true;
 
-      await expect(watchBlogUpdates(deps, OPTIONS)).rejects.toThrow(StateConflictError);
+      await expect(watch()).rejects.toThrow(StateConflictError);
       expect(notifier.sent).toEqual([{ characterId: "10000001", entryId: "101" }]);
     });
   });

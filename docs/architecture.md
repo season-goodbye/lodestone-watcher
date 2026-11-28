@@ -57,6 +57,7 @@ lodestone-watcher/
 │   │   └── watchState.ts               # 状態の型 + 新着判定・記録・削除の純粋関数
 │   ├── application/
 │   │   ├── ports.ts                    # LodestoneClient / Notifier / StateRepository / Logger
+│   │   ├── context.ts                  # ログ・時刻を渡す ExecutionContext（AsyncLocalStorage）
 │   │   └── watchBlogUpdates.ts         # ユースケース本体（フローの進行）
 │   └── infrastructure/
 │       ├── lodestone/
@@ -93,6 +94,7 @@ lodestone-watcher/
 ## Design Principles
 
 - **port によるI/O分離**: ユースケースは port（interface）にのみ依存し、テストではモックを注入する
+- **ログ・時刻は ExecutionContext で渡す**: 横断的な依存のため、引数（deps）ではなく AsyncLocalStorage で渡す（`runWithContext` / `getLogger` / `now`）。`withLogFields` で囲んだ処理のログにはフィールド（キャラ ID など）が自動で付く。`runWithContext` の外で使うとエラーにする（入れ忘れに気づけるよう、デフォルトは持たない）。domain は純粋関数のまま保つため参照せず、時刻は引数で受け取る
 - **パーサーの分離**: Lodestone の HTML 変更に備え、パーサー単体を fixture の HTML でテストする
 - **Webhook URL は環境変数で受け取る**: Secret Manager の値を Cloud Run Jobs が環境変数としてマウントするため、アプリに Secret Manager SDK は不要
 - **ログは JSON で標準出力**: Cloud Logging が `severity` を解釈するため、ロガーライブラリは使わない

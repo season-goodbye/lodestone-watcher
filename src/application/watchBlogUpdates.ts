@@ -9,14 +9,14 @@ import {
   removeLeftMembers,
   type WatchState,
 } from "../domain/watchState.js";
-import type { LodestoneClient, Logger, Notifier, StateRepository, StateVersion } from "./ports.js";
+import { getLogger, now, withLogFields } from "./context.js";
+import type { LodestoneClient, Notifier, StateRepository, StateVersion } from "./ports.js";
 
+/** ログと時刻は ExecutionContext（context.ts）から取る */
 export type WatchBlogUpdatesDeps = {
   lodestone: LodestoneClient;
   notifier: Notifier;
   stateRepository: StateRepository;
-  logger: Logger;
-  now: () => Date;
 };
 
 export type WatchBlogUpdatesOptions = {
@@ -56,8 +56,9 @@ export class MemberListIncompleteError extends Error {
  * 状態の保存に失敗した場合（競合を含む）は例外を投げて中断する。
  */
 export async function watchBlogUpdates(deps: WatchBlogUpdatesDeps, options: WatchBlogUpdatesOptions): Promise<WatchBlogUpdatesResult> {
-  const { lodestone, logger, now } = deps;
-  const store = await StateStore.open(deps.stateRepository, options.cwlsId, now);
+  const { lodestone } = deps;
+  const logger = getLogger();
+  const store = await StateStore.open(deps.stateRepository, options.cwlsId);
 
   const { members, reportedTotal } = await lodestone.fetchCwlsMembers(options.cwlsId);
   if (isMemberListIncomplete(members, reportedTotal)) {
@@ -77,7 +78,9 @@ export async function watchBlogUpdates(deps: WatchBlogUpdatesDeps, options: Watc
   };
 
   for (const member of members) {
-    const outcome = await processMember(deps, store, member, options.maxNotificationsPerMember);
+    const outcome = await withLogFields({ characterId: member.characterId, name: member.name }, () =>
+      processMember(deps, store, member, options.maxNotificationsPerMember),
+    );
     switch (outcome.kind) {
       case "skipped":
         result.skippedMemberCount++;
@@ -119,24 +122,21 @@ async function processMember(
   member: Member,
   maxNotifications: number,
 ): Promise<MemberOutcome> {
-  const { lodestone, notifier, logger, now } = deps;
-  const logFields = { characterId: member.characterId, name: member.name };
+  const { lodestone, notifier } = deps;
+  const logger = getLogger();
 
   let entries: BlogEntry[];
   try {
     entries = await lodestone.fetchBlogEntries(member);
   } catch (error) {
-    logger.warn("Failed to fetch blog entries; skipping member", { ...logFields, error });
+    logger.warn("Failed to fetch blog entries; skipping member", { error });
     return { kind: "skipped" };
   }
 
   const memberState = findMemberState(store.state, member.characterId);
   if (memberState === undefined) {
     store.update(recordNewMember(store.state, member, entries, now()));
-    logger.info("Recorded new member without notification", {
-      ...logFields,
-      entryCount: entries.length,
-    });
+    logger.info("Recorded new member without notification", { entryCount: entries.length });
     return { kind: "recorded" };
   }
 
@@ -150,12 +150,12 @@ async function processMember(
     await notifier.notifyNewEntries(member, newEntries);
   } catch (error) {
     // 1回の通知にまとめているため、どの記事も届いていない。状態は更新せず次回まとめて再試行する
-    logger.error("Failed to notify new entries; will retry next run", { ...logFields, entryIds, error });
+    logger.error("Failed to notify new entries; will retry next run", { entryIds, error });
     return { kind: "processed", notifiedCount: 0, failed: true };
   }
 
   store.update(markEntriesNotified(store.state, member, newEntries, now()));
-  logger.info("Notified new entries", { ...logFields, entryIds });
+  logger.info("Notified new entries", { entryIds });
   return { kind: "processed", notifiedCount: newEntries.length, failed: false };
 }
 
@@ -169,7 +169,7 @@ class StateStore {
     private version: StateVersion | null,
   ) {}
 
-  static async open(repository: StateRepository, cwlsId: string, now: () => Date): Promise<StateStore> {
+  static async open(repository: StateRepository, cwlsId: string): Promise<StateStore> {
     const loaded = await repository.load();
     if (loaded === null) {
       return new StateStore(repository, createEmptyState(cwlsId, now()), null);

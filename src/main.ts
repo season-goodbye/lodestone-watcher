@@ -1,7 +1,8 @@
 import { parseArgs } from "node:util";
 import { Storage } from "@google-cloud/storage";
-import { watchBlogUpdates } from "./application/watchBlogUpdates.js";
-import { loadConfig } from "./config.js";
+import { getLogger, runWithContext } from "./application/context.js";
+import { type WatchBlogUpdatesDeps, type WatchBlogUpdatesOptions, watchBlogUpdates } from "./application/watchBlogUpdates.js";
+import { type Config, loadConfig } from "./config.js";
 import { DiscordWebhookNotifier } from "./infrastructure/discord/webhookNotifier.js";
 import { LodestoneHttpClient } from "./infrastructure/lodestone/httpClient.js";
 import { HttpLodestoneClient } from "./infrastructure/lodestone/lodestoneClient.js";
@@ -25,7 +26,7 @@ function parseCliOptions(): { skipSave: boolean } {
  * 終了コード: 正常終了 0 / 異常終了・通知に失敗したメンバーあり 1
  */
 async function main(): Promise<number> {
-  let config: ReturnType<typeof loadConfig>;
+  let config: Config;
   let skipSave: boolean;
   try {
     ({ skipSave } = parseCliOptions());
@@ -36,20 +37,25 @@ async function main(): Promise<number> {
   }
 
   const logger = new JsonLogger(config.logLevel);
+  const lodestone = new HttpLodestoneClient(new LodestoneHttpClient({ intervalMs: config.requestIntervalMs }), config.lodestoneBaseUrl);
+  const notifier = new DiscordWebhookNotifier({ webhookUrl: config.discordWebhookUrl });
   const gcsStateRepository = new GcsStateRepository(new Storage().bucket(config.stateBucket), config.stateObject);
-  const deps = {
-    lodestone: new HttpLodestoneClient(new LodestoneHttpClient({ intervalMs: config.requestIntervalMs }), config.lodestoneBaseUrl),
-    notifier: new DiscordWebhookNotifier({ webhookUrl: config.discordWebhookUrl }),
-    stateRepository: skipSave ? new SkipSaveStateRepository(gcsStateRepository, logger) : gcsStateRepository,
-    logger,
-    now: () => new Date(),
-  };
 
+  const deps = {
+    lodestone,
+    notifier,
+    stateRepository: skipSave ? new SkipSaveStateRepository(gcsStateRepository) : gcsStateRepository,
+  };
+  const options = { cwlsId: config.cwlsId, maxNotificationsPerMember: config.maxNotificationsPerMember };
+
+  return runWithContext({ logger, now: () => new Date() }, () => run(deps, options));
+}
+
+/** ユースケースを実行し、結果を終了コードにする */
+async function run(deps: WatchBlogUpdatesDeps, options: WatchBlogUpdatesOptions): Promise<number> {
+  const logger = getLogger();
   try {
-    const result = await watchBlogUpdates(deps, {
-      cwlsId: config.cwlsId,
-      maxNotificationsPerMember: config.maxNotificationsPerMember,
-    });
+    const result = await watchBlogUpdates(deps, options);
     if (result.notificationFailedMemberCount > 0) {
       logger.error("Finished with notification failures", { ...result });
       return 1;

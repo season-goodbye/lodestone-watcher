@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { runWithContext } from "../../../src/application/context.js";
 import type { Logger, StateRepository } from "../../../src/application/ports.js";
 import { createEmptyState } from "../../../src/domain/watchState.js";
 import { SkipSaveStateRepository } from "../../../src/infrastructure/storage/skipSaveStateRepository.js";
@@ -11,7 +12,8 @@ function setup() {
     save: vi.fn(async () => "43"),
   } satisfies StateRepository;
   const logger: Logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  return { inner, logger, repository: new SkipSaveStateRepository(inner, logger) };
+  const inContext = <T>(fn: () => T) => runWithContext({ logger, now: () => new Date() }, fn);
+  return { inner, logger, inContext, repository: new SkipSaveStateRepository(inner) };
 }
 
 describe("SkipSaveStateRepository", () => {
@@ -21,10 +23,12 @@ describe("SkipSaveStateRepository", () => {
   });
 
   it("保存はせず、期待されたバージョンをそのまま返す", async () => {
-    const { inner, logger, repository } = setup();
+    const { inner, logger, inContext, repository } = setup();
 
-    await expect(repository.save(state, "42")).resolves.toBe("42");
-    await expect(repository.save(state, null)).resolves.toBe("unsaved");
+    await inContext(async () => {
+      await expect(repository.save(state, "42")).resolves.toBe("42");
+      await expect(repository.save(state, null)).resolves.toBe("unsaved");
+    });
 
     expect(inner.save).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith("State save skipped", expect.any(Object));
