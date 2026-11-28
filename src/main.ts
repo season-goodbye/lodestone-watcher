@@ -1,3 +1,4 @@
+import { parseArgs } from "node:util";
 import { Storage } from "@google-cloud/storage";
 import { watchBlogUpdates } from "./application/watchBlogUpdates.js";
 import { loadConfig } from "./config.js";
@@ -6,6 +7,18 @@ import { LodestoneHttpClient } from "./infrastructure/lodestone/httpClient.js";
 import { HttpLodestoneClient } from "./infrastructure/lodestone/lodestoneClient.js";
 import { JsonLogger } from "./infrastructure/logger.js";
 import { GcsStateRepository } from "./infrastructure/storage/gcsStateRepository.js";
+import { SkipSaveStateRepository } from "./infrastructure/storage/skipSaveStateRepository.js";
+
+/**
+ * コマンドライン引数。
+ * - `--skip-save`: 状態を保存しない（ローカルで同じ状態から繰り返し検証する用）
+ */
+function parseCliOptions(): { skipSave: boolean } {
+  const { values } = parseArgs({
+    options: { "skip-save": { type: "boolean", default: false } },
+  });
+  return { skipSave: values["skip-save"] };
+}
 
 /**
  * Cloud Run Jobs のエントリポイント。
@@ -13,18 +26,21 @@ import { GcsStateRepository } from "./infrastructure/storage/gcsStateRepository.
  */
 async function main(): Promise<number> {
   let config: ReturnType<typeof loadConfig>;
+  let skipSave: boolean;
   try {
+    ({ skipSave } = parseCliOptions());
     config = loadConfig(process.env);
   } catch (error) {
-    new JsonLogger("info").error("Failed to load config", { error });
+    new JsonLogger("info").error("Invalid arguments or config", { error });
     return 1;
   }
 
   const logger = new JsonLogger(config.logLevel);
+  const gcsStateRepository = new GcsStateRepository(new Storage().bucket(config.stateBucket), config.stateObject);
   const deps = {
     lodestone: new HttpLodestoneClient(new LodestoneHttpClient({ intervalMs: config.requestIntervalMs }), config.lodestoneBaseUrl),
     notifier: new DiscordWebhookNotifier({ webhookUrl: config.discordWebhookUrl }),
-    stateRepository: new GcsStateRepository(new Storage().bucket(config.stateBucket), config.stateObject),
+    stateRepository: skipSave ? new SkipSaveStateRepository(gcsStateRepository, logger) : gcsStateRepository,
     logger,
     now: () => new Date(),
   };

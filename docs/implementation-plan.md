@@ -38,6 +38,7 @@
 - 対象プロジェクトは `.env` の `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_QUOTA_PROJECT` で指定する（GCP SDK が読む。gcloud のデフォルト構成や ADC の quota project は変更しない）
 - Discord はテスト用チャンネルの Webhook を使う
 - 実行: `npm run dev`（`tsx --env-file=.env src/main.ts`）
+- 状態を保存せずに実行: `npm run dev:skip-save`（`--skip-save`。通知は送るが状態は書き換えないため、同じ状態から繰り返し検証できる）
 
 ### gcloud Configuration
 

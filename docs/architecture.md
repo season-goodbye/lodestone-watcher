@@ -68,7 +68,8 @@ lodestone-watcher/
 │       │   ├── embedBuilder.ts         # BlogEntry → Embed 変換
 │       │   └── webhookNotifier.ts      # Webhook 送信 + 429 リトライ
 │       ├── storage/
-│       │   └── gcsStateRepository.ts   # GCS 読み書き（世代番号 / ifGenerationMatch）
+│       │   ├── gcsStateRepository.ts   # GCS 読み書き（世代番号 / ifGenerationMatch）
+│       │   └── skipSaveStateRepository.ts # 保存をスキップするラッパー（ローカル検証用）
 │       └── logger.ts                   # Cloud Logging 向け JSON ログ
 ├── test/
 │   ├── fixtures/                       # Lodestone の HTML サンプル（匿名化済み）
