@@ -62,6 +62,7 @@ lodestone-watcher/
 │       │   ├── httpClient.ts           # fetch + リクエスト間隔制御 + メンテ検知
 │       │   ├── cwlsMemberParser.ts     # CWLS メンバー一覧 HTML のパース
 │       │   ├── blogListParser.ts       # 日記一覧 HTML のパース
+│       │   ├── parseError.ts           # HTML が想定した構造でないときのエラー
 │       │   └── lodestoneClient.ts      # 上記をまとめた LodestoneClient 実装
 │       ├── discord/
 │       │   ├── embedBuilder.ts         # BlogEntry → Embed 変換
@@ -70,7 +71,8 @@ lodestone-watcher/
 │       │   └── gcsStateRepository.ts   # GCS 読み書き（世代番号 / ifGenerationMatch）
 │       └── logger.ts                   # Cloud Logging 向け JSON ログ
 ├── test/
-│   ├── fixtures/                       # Lodestone の HTML サンプル
+│   ├── fixtures/                       # Lodestone の HTML サンプル（匿名化済み）
+│   ├── helpers/                        # テスト用ヘルパー（fixture の読み込みなど）
 │   ├── domain/
 │   ├── application/
 │   └── infrastructure/
