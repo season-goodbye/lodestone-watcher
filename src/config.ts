@@ -30,6 +30,12 @@ const requiredString = emptyAsUndefined(
 );
 const positiveInt = z.coerce.number().int().positive();
 
+/**
+ * Discord で1メッセージに載せられる Embed の最大数。
+ * 1メンバーの新着は1メッセージにまとめて送るため、MAX_NOTIFICATIONS_PER_MEMBER の上限になる
+ */
+const MAX_EMBEDS_PER_MESSAGE = 10;
+
 const envSchema = z.object({
   CWLS_ID: requiredString,
   DISCORD_WEBHOOK_URL: emptyAsUndefined(z.url({ protocol: /^https$/, error: requiredMessage("must be an https URL") })),
@@ -37,7 +43,7 @@ const envSchema = z.object({
   STATE_OBJECT: emptyAsUndefined(z.string().default("lodestone-watcher/state.json")),
   LODESTONE_BASE_URL: emptyAsUndefined(z.url().default("https://jp.finalfantasyxiv.com")),
   REQUEST_INTERVAL_MS: emptyAsUndefined(positiveInt.default(1500)),
-  MAX_NOTIFICATIONS_PER_MEMBER: emptyAsUndefined(positiveInt.default(5)),
+  MAX_NOTIFICATIONS_PER_MEMBER: emptyAsUndefined(positiveInt.max(MAX_EMBEDS_PER_MESSAGE).default(5)),
   LOG_LEVEL: emptyAsUndefined(z.enum(LOG_LEVELS).default("info")),
 });
 

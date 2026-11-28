@@ -61,6 +61,7 @@ describe("loadConfig", () => {
       { REQUEST_INTERVAL_MS: "abc" },
       { REQUEST_INTERVAL_MS: "0" },
       { MAX_NOTIFICATIONS_PER_MEMBER: "1.5" },
+      { MAX_NOTIFICATIONS_PER_MEMBER: "11" },
       { LOG_LEVEL: "verbose" },
       { LODESTONE_BASE_URL: "not a url" },
       { DISCORD_WEBHOOK_URL: "http://discord.com/api/webhooks/123/secret-token" },

@@ -55,12 +55,17 @@ class FakeLodestone implements LodestoneClient {
 }
 
 class FakeNotifier implements Notifier {
+  /** 届いた記事（通知をまたいで平坦にしたもの） */
   sent: { characterId: string; entryId: string }[] = [];
+  /** 1回の通知ごとの記事 ID */
+  batches: string[][] = [];
+  /** これらの記事を含む通知は失敗させる */
   failingEntryIds = new Set<string>();
 
-  async notifyNewEntry(m: Member, e: BlogEntry): Promise<void> {
-    if (this.failingEntryIds.has(e.entryId)) throw new Error("webhook failed");
-    this.sent.push({ characterId: m.characterId, entryId: e.entryId });
+  async notifyNewEntries(m: Member, entries: readonly BlogEntry[]): Promise<void> {
+    if (entries.some((e) => this.failingEntryIds.has(e.entryId))) throw new Error("webhook failed");
+    this.batches.push(entries.map((e) => e.entryId));
+    for (const e of entries) this.sent.push({ characterId: m.characterId, entryId: e.entryId });
   }
 }
 
@@ -114,6 +119,7 @@ async function recordInitialState(members: Member[], blogs: Record<string, BlogE
   lodestone.blogs = new Map(Object.entries(blogs));
   await watchBlogUpdates(deps, OPTIONS);
   notifier.sent = [];
+  notifier.batches = [];
   repository.saveCount = 0;
 }
 
@@ -154,7 +160,7 @@ describe("watchBlogUpdates", () => {
   });
 
   describe("新着の通知", () => {
-    it("既存メンバーの新着を古い順に通知し、メンバーごとに保存する", async () => {
+    it("既存メンバーの新着をメンバーごとに1回の通知（古い順）にまとめ、メンバーごとに保存する", async () => {
       await recordInitialState([member(1), member(2)], {
         "10000001": [entry(100, 1000)],
         "10000002": [entry(200, 2000)],
@@ -169,6 +175,7 @@ describe("watchBlogUpdates", () => {
         { characterId: "10000001", entryId: "102" },
         { characterId: "10000002", entryId: "201" },
       ]);
+      expect(notifier.batches).toEqual([["101", "102"], ["201"]]);
       expect(repository.saveCount).toBe(2);
       expect(repository.state?.members["10000001"]).toMatchObject({
         latestPostedAt: 1200,
@@ -234,7 +241,7 @@ describe("watchBlogUpdates", () => {
       expect(repository.state?.members["10000001"]).toBeUndefined();
     });
 
-    it("通知に失敗したら、そのメンバーの以降の記事は通知せず次回に再試行する", async () => {
+    it("通知に失敗したら、そのメンバーの記事はまとめて次回に再試行する", async () => {
       await recordInitialState([member(1), member(2)], {
         "10000001": [entry(100, 1000)],
         "10000002": [entry(200, 2000)],
@@ -252,21 +259,22 @@ describe("watchBlogUpdates", () => {
       notifier.failingEntryIds.clear();
       await watchBlogUpdates(deps, OPTIONS);
 
-      expect(notifier.sent.map((s) => s.entryId)).toEqual(["201", "101", "102"]);
+      expect(notifier.batches).toEqual([["201"], ["101", "102"]]);
     });
 
-    it("途中で通知に失敗しても、成功した分は保存する", async () => {
+    it("通知に失敗したメンバーは、状態を更新せず保存もしない", async () => {
       await recordInitialState([member(1)], { "10000001": [entry(100, 1000)] });
       lodestone.blogs.set("10000001", [entry(102, 1200), entry(101, 1100), entry(100, 1000)]);
       notifier.failingEntryIds.add("102");
 
-      await watchBlogUpdates(deps, OPTIONS);
+      const result = await watchBlogUpdates(deps, OPTIONS);
 
-      expect(repository.saveCount).toBe(1);
+      expect(repository.saveCount).toBe(0);
       expect(repository.state?.members["10000001"]).toMatchObject({
-        latestPostedAt: 1100,
-        notifiedEntryIds: ["100", "101"],
+        latestPostedAt: 1000,
+        notifiedEntryIds: ["100"],
       });
+      expect(result).toMatchObject({ notifiedEntryCount: 0, notificationFailedMemberCount: 1 });
     });
   });
 

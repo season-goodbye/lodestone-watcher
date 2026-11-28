@@ -16,8 +16,11 @@ export interface LodestoneClient {
 }
 
 export interface Notifier {
-  /** 新着記事を1件通知する。リトライしても送れなければ例外を投げる */
-  notifyNewEntry(member: Member, entry: BlogEntry): Promise<void>;
+  /**
+   * 1メンバーの新着記事（古い順）を1回の通知にまとめて送る。
+   * 全件が届くか、まったく届かないかのどちらかになる。リトライしても送れなければ例外を投げる
+   */
+  notifyNewEntries(member: Member, entries: readonly BlogEntry[]): Promise<void>;
 }
 
 /** 楽観ロック用のバージョン（GCS の世代番号など）。中身は実装に依存する */

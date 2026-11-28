@@ -42,8 +42,11 @@ flowchart TD
         isNew -->|はい| detect["新着判定<br/>投稿日時 &gt; latestPostedAt<br/>かつ IDが notifiedEntryIds にない"]
         detect --> hasNew{新着あり?}
         hasNew -->|なし| nextMember
-        hasNew -->|あり| notify[古い順に通知<br/>最大5件]
-        notify --> updateState[状態を更新]
+        hasNew -->|あり| notify[1メッセージにまとめて通知<br/>古い順 最大5件]
+        notify --> notifyOk{通知成功?}
+        notifyOk -->|失敗| keep[状態は前回のまま<br/>次回まとめて再試行]
+        keep --> nextMember
+        notifyOk -->|成功| updateState[状態を更新]
         recordOnly --> nextMember
         updateState --> saveState[GCSへ保存<br/>ifGenerationMatch]
         saveState --> saveOk{保存成功?}
@@ -63,15 +66,23 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    entries[新着記事 古い順 最大5件] --> post[Webhook へ POST<br/>Embed 1記事1件]
+    entries[1メンバーの新着記事<br/>古い順 最大5件] --> post[Webhook へ POST<br/>1メッセージに記事ごとの Embed を並べる]
     post --> status{レスポンス}
-    status -->|2xx| record[notifiedEntryIds に追加<br/>latestPostedAt を更新]
+    status -->|2xx| record[全記事を notifiedEntryIds に追加<br/>latestPostedAt を更新]
     status -->|429| wait[retry_after だけ待機] --> post
-    status -->|その他エラー| stop[以降の記事は通知しない<br/>状態も更新しない → 次回再試行]
-    record --> more{次の記事あり?}
-    more -->|あり| post
-    more -->|なし| done([完了])
+    status -->|その他エラー / リトライ上限| stop[状態を更新しない<br/>→ 次回まとめて再試行]
+    record --> done([完了])
 ```
+
+- 1メッセージは全件届くか、まったく届かないかのどちらかになるため、通知の失敗はメンバー単位で扱う
+- Discord の Embed 上限（1メッセージ10個）を超えないよう、`MAX_NOTIFICATIONS_PER_MEMBER` は最大10に制限する
+
+### Message Format
+
+1メッセージ = 本文（`content`）+ 記事ごとの Embed（古い順、最大10個）。
+
+- `content`: `<キャラ名> さんの日記を見つけたよ！`
+- `allowed_mentions`: `{ "parse": [] }`（キャラ名・タイトルに含まれる `@everyone` などでメンションしない）
 
 ### Embed Format
 
@@ -124,7 +135,7 @@ flowchart TD
 | 状態 JSON の `cwlsId` が設定の `CWLS_ID` と異なる | 状態を上書きせず異常終了（CWLS ごとに `STATE_OBJECT` を分ける） |
 | 個別キャラの日記取得失敗（404など） | スキップ。状態は前回のまま（日記0件・キャラ非公開の場合は失敗ではなく「記事0件」として扱う） |
 | Discord が 429 を返す | `retry_after` だけ待ってリトライ |
-| Discord 通知失敗 | 失敗した記事以降は通知せず状態も更新しない（成功した分は保存する）→ 次回再試行 |
+| Discord 通知失敗 | そのメンバーの状態は更新しない → 次回まとめて再試行（他のメンバーの処理は続行し、終了コードは 1） |
 | 状態保存の競合（世代番号不一致） | 保存せず終了 |
 
 ## Design Principles
@@ -132,5 +143,6 @@ flowchart TD
 - **取りこぼしより重複を許容**: 通知成功後〜保存前に異常終了した場合のみ、次回重複通知の可能性がある
 - **通知したキャラ単位で保存**: 重複が起きうる範囲を最小化する
 - **記録のみの変更はまとめて保存**: 新規メンバーの記録・脱退メンバーの削除は通知を伴わないため、次の保存か最後の保存に相乗りさせる（途中で異常終了しても次回また記録されるだけ）。GCS の同一オブジェクトへの書き込み制限（約1回/秒）も避けられる
-- **通知の上限**: 1キャラあたり1回の実行で最大5件
+- **1メンバー1メッセージ**: 1回の実行で同じメンバーの新着は1メッセージにまとめ、チャンネルが通知で埋まるのを防ぐ
+- **通知の上限**: 1キャラあたり1回の実行で最大5件（設定で最大10件まで）
 - **同時実行の防止**: Cloud Run Jobs は `parallelism=1`、タイムアウト10分。加えて `ifGenerationMatch` で楽観ロック

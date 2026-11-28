@@ -41,9 +41,17 @@ export class DiscordWebhookNotifier implements Notifier {
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 
-  async notifyNewEntry(member: Member, entry: BlogEntry): Promise<void> {
+  /**
+   * 1メッセージに記事ごとの Embed を並べて送る（全件届くか、まったく届かないか）
+   * cf. https://docs.discord.com/developers/resources/message
+   */
+  async notifyNewEntries(member: Member, entries: readonly BlogEntry[]): Promise<void> {
+    if (entries.length === 0) {
+      return;
+    }
     const body = JSON.stringify({
-      embeds: [buildEmbed(member, entry)],
+      content: `${member.name} さんの日記を見つけたよ！`,
+      embeds: entries.map((entry) => buildEmbed(member, entry)),
       // 日記タイトルなどに含まれる @everyone 等でメンションが飛ばないようにする
       allowed_mentions: { parse: [] },
     });

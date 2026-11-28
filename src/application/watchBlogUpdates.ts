@@ -141,23 +141,23 @@ async function processMember(
   }
 
   const newEntries = detectNewEntries(memberState, entries, maxNotifications);
-  let notifiedCount = 0;
-  for (const entry of newEntries) {
-    try {
-      await notifier.notifyNewEntry(member, entry);
-    } catch (error) {
-      logger.error("Failed to notify new entry; will retry next run", {
-        ...logFields,
-        entryId: entry.entryId,
-        error,
-      });
-      return { kind: "processed", notifiedCount, failed: true };
-    }
-    store.update(markEntryNotified(store.state, member, entry, now()));
-    notifiedCount++;
-    logger.info("Notified new entry", { ...logFields, entryId: entry.entryId });
+  if (newEntries.length === 0) {
+    return { kind: "processed", notifiedCount: 0, failed: false };
   }
-  return { kind: "processed", notifiedCount, failed: false };
+
+  const entryIds = newEntries.map((entry) => entry.entryId);
+  try {
+    await notifier.notifyNewEntries(member, newEntries);
+  } catch (error) {
+    // 1回の通知にまとめているため、どの記事も届いていない。状態は更新せず次回まとめて再試行する
+    logger.error("Failed to notify new entries; will retry next run", { ...logFields, entryIds, error });
+    return { kind: "processed", notifiedCount: 0, failed: true };
+  }
+
+  const notifiedAt = now();
+  store.update(newEntries.reduce((state, entry) => markEntryNotified(state, member, entry, notifiedAt), store.state));
+  logger.info("Notified new entries", { ...logFields, entryIds });
+  return { kind: "processed", notifiedCount: newEntries.length, failed: false };
 }
 
 /** 状態とバージョンを持ち回り、未保存の変更を管理する */

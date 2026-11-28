@@ -28,7 +28,7 @@
 | `STATE_OBJECT` | - | `lodestone-watcher/state.json` | 状態 JSON のオブジェクトパス |
 | `LODESTONE_BASE_URL` | - | `https://jp.finalfantasyxiv.com` | Lodestone のベース URL |
 | `REQUEST_INTERVAL_MS` | - | `1500` | Lodestone へのリクエスト間隔（ミリ秒） |
-| `MAX_NOTIFICATIONS_PER_MEMBER` | - | `5` | 1キャラあたり1回の実行で通知する最大件数 |
+| `MAX_NOTIFICATIONS_PER_MEMBER` | - | `5` | 1キャラあたり1回の実行で通知する最大件数（1〜10。1メッセージにまとめるため Discord の Embed 上限 10 まで） |
 | `LOG_LEVEL` | - | `info` | ログレベル（`debug` / `info` / `warn` / `error`） |
 
 ## Local Development
