@@ -81,6 +81,7 @@ flowchart TD
 | title | 日記タイトル（日記URLへリンク） |
 | description | 日記URL |
 | timestamp | 投稿日時 |
+| thumbnail | 日記のサムネイル（画像付きの日記のみ。110x110 のため右上の小さい枠に表示） |
 
 ## State Schema
 

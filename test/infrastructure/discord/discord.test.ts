@@ -36,6 +36,14 @@ describe("buildEmbed", () => {
     });
   });
 
+  it("サムネイルがあれば thumbnail に設定し、なければ付けない", () => {
+    const thumbnailUrl = "https://lds-img.finalfantasyxiv.com/accimg2/dummy/thumb_1_110_110.jpg";
+    expect(buildEmbed(member, { ...entry, thumbnailUrl }).thumbnail).toEqual({ url: thumbnailUrl });
+
+    // 送信する JSON にキー自体が含まれない
+    expect(JSON.parse(JSON.stringify(buildEmbed(member, entry)))).not.toHaveProperty("thumbnail");
+  });
+
   it("タイトルが空なら (無題)", () => {
     expect(buildEmbed(member, { ...entry, title: "" }).title).toBe("(無題)");
   });

@@ -9,6 +9,8 @@ export type DiscordEmbed = {
   description: string;
   /** ISO 8601 */
   timestamp: string;
+  /** 右上に小さく表示される画像（Lodestone のサムネイルは 110x110 のため image ではなく thumbnail） */
+  thumbnail?: { url: string } | undefined;
 };
 
 /** Discord の Embed タイトルの上限文字数 */
@@ -22,6 +24,7 @@ export function buildEmbed(member: Member, entry: BlogEntry): DiscordEmbed {
     url: entry.url,
     description: entry.url,
     timestamp: new Date(entry.postedAt * 1000).toISOString(),
+    thumbnail: entry.thumbnailUrl === undefined ? undefined : { url: entry.thumbnailUrl },
   };
 }
 
