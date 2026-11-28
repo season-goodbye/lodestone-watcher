@@ -24,8 +24,8 @@
 |---|---|---|---|
 | `CWLS_ID` | ✅ | - | 監視対象の CWLS ID（Lodestone の URL `/crossworld_linkshell/<ID>/` の部分） |
 | `DISCORD_WEBHOOK_URL` | ✅ | - | 通知先の Discord Webhook URL（本番は Secret Manager からマウント） |
-| `STATE_BUCKET` | ✅ | - | 状態 JSON を保存する GCS バケット名 |
-| `STATE_OBJECT` | - | `state.json` | 状態 JSON のオブジェクトパス。ローカルでは `local/state.json` などに変えて本番と分離する |
+| `STATE_BUCKET` | ✅ | - | 状態 JSON を保存する GCS バケット名（ローカル `ff14-516101-god-dev` / 本番 `ff14-516101-god-prod`） |
+| `STATE_OBJECT` | - | `lodestone-watcher/state.json` | 状態 JSON のオブジェクトパス |
 | `LODESTONE_BASE_URL` | - | `https://jp.finalfantasyxiv.com` | Lodestone のベース URL |
 | `REQUEST_INTERVAL_MS` | - | `1500` | Lodestone へのリクエスト間隔（ミリ秒） |
 | `MAX_NOTIFICATIONS_PER_MEMBER` | - | `5` | 1キャラあたり1回の実行で通知する最大件数 |
@@ -35,8 +35,41 @@
 
 - ローカルでも本物の GCS / Discord を使う
 - GCS の認証は Application Default Credentials（`gcloud auth application-default login`）
+- 対象プロジェクトは `.env` の `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_QUOTA_PROJECT` で指定する（GCP SDK が読む。gcloud のデフォルト構成や ADC の quota project は変更しない）
 - Discord はテスト用チャンネルの Webhook を使う
 - 実行: `npm run dev`（`tsx --env-file=.env src/main.ts`）
+
+### gcloud Configuration
+
+他プロジェクトのデフォルト構成を変えないよう、専用の名前付き構成を使う。
+
+```powershell
+# 初回のみ（--no-activate でデフォルト構成は切り替えない）
+gcloud config configurations create lodestone-watcher --no-activate
+$env:CLOUDSDK_ACTIVE_CONFIG_NAME = "lodestone-watcher"
+gcloud config set account <ACCOUNT>
+gcloud config set project ff14-516101
+gcloud config set compute/region asia-northeast1
+
+# 以降、このプロジェクトを操作するシェルでのみ設定する
+$env:CLOUDSDK_ACTIVE_CONFIG_NAME = "lodestone-watcher"
+```
+
+### State Bucket
+
+ローカルと本番はバケットで分ける。バケットはプロジェクト内のアプリで共用し、このアプリのオブジェクトは `lodestone-watcher/` 配下に置く。
+
+| 環境 | バケット | オブジェクト |
+|---|---|---|
+| ローカル | `ff14-516101-god-dev` | `lodestone-watcher/state.json` |
+| 本番 | `ff14-516101-god-prod` | `lodestone-watcher/state.json` |
+
+```powershell
+foreach ($b in "ff14-516101-god-prod", "ff14-516101-god-dev") {
+  gcloud storage buckets create "gs://$b" `
+    --location=asia-northeast1 --uniform-bucket-level-access --public-access-prevention
+}
+```
 
 ## Test Fixtures
 
