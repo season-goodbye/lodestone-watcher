@@ -92,7 +92,9 @@ lodestone-watcher/
 ├── tsconfig.json
 ├── vitest.config.ts
 ├── README.md                           # 概要・ローカルでの実行方法
-└── CONTRIBUTING.md                     # 開発の流れ・コミットルール・ビルド・デプロイ
+├── AGENTS.md                           # AI エージェント向けの docs への案内
+├── CLAUDE.md                           # Claude Code 用。AGENTS.md を読み込む
+└── CONTRIBUTING.md                     # 開発の流れ・コミットと PR のルール・ビルド・デプロイ
 ```
 
 ## Design Principles
