@@ -24,7 +24,7 @@
 |---|---|---|---|
 | `CWLS_ID` | ✅ | - | 監視対象の CWLS ID（Lodestone の URL `/crossworld_linkshell/<ID>/` の部分） |
 | `DISCORD_WEBHOOK_URL` | ✅ | - | 通知先の Discord Webhook URL（本番は Secret Manager からマウント） |
-| `STATE_BUCKET` | ✅ | - | 状態 JSON を保存する GCS バケット名（ローカル `ff14-516101-god-dev` / 本番 `ff14-516101-god-prod`） |
+| `STATE_BUCKET` | ✅ | - | 状態 JSON を保存する GCS バケット名（ローカル `{project}-{cwls}-dev` / 本番 `{project}-{cwls}-prod`） |
 | `STATE_OBJECT` | - | `lodestone-watcher/state.json` | 状態 JSON のオブジェクトパス |
 | `LODESTONE_BASE_URL` | - | `https://jp.finalfantasyxiv.com` | Lodestone のベース URL |
 | `REQUEST_INTERVAL_MS` | - | `1500` | Lodestone へのリクエスト間隔（ミリ秒） |
@@ -48,8 +48,8 @@
 # 初回のみ（--no-activate でデフォルト構成は切り替えない）
 gcloud config configurations create lodestone-watcher --no-activate
 $env:CLOUDSDK_ACTIVE_CONFIG_NAME = "lodestone-watcher"
-gcloud config set account <ACCOUNT>
-gcloud config set project ff14-516101
+gcloud config set account {account}
+gcloud config set project {project}
 gcloud config set compute/region asia-northeast1
 
 # 以降、このプロジェクトを操作するシェルでのみ設定する
@@ -62,11 +62,11 @@ $env:CLOUDSDK_ACTIVE_CONFIG_NAME = "lodestone-watcher"
 
 | 環境 | バケット | オブジェクト |
 |---|---|---|
-| ローカル | `ff14-516101-god-dev` | `lodestone-watcher/state.json` |
-| 本番 | `ff14-516101-god-prod` | `lodestone-watcher/state.json` |
+| ローカル | `{project}-{cwls}-dev` | `lodestone-watcher/state.json` |
+| 本番 | `{project}-{cwls}-prod` | `lodestone-watcher/state.json` |
 
 ```powershell
-foreach ($b in "ff14-516101-god-prod", "ff14-516101-god-dev") {
+foreach ($b in "{project}-{cwls}-prod", "{project}-{cwls}-dev") {
   gcloud storage buckets create "gs://$b" `
     --location=asia-northeast1 --uniform-bucket-level-access --public-access-prevention
 }

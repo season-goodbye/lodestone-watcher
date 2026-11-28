@@ -2,17 +2,19 @@
 
 本番環境（Cloud Run Jobs + Cloud Scheduler）を gcloud で構築する手順。コマンドは PowerShell で書いている。
 
+`{project}` は GCP のプロジェクト ID、`{cwls}` は CWLS を区別する短い名前（リソース名に使う）。
+
 ## Resources
 
-| リソース | 名前（この環境の値） | 役割 |
+| リソース | 名前 | 役割 |
 |---|---|---|
-| Cloud Storage バケット | `ff14-516101-god-prod` / `ff14-516101-god-dev` | 状態 JSON（`lodestone-watcher/state.json`）。本番とローカルで分ける。バケットはプロジェクト内のアプリで共用する |
+| Cloud Storage バケット | `{project}-{cwls}-prod` / `{project}-{cwls}-dev` | 状態 JSON（`lodestone-watcher/state.json`）。本番とローカルで分ける。バケットはプロジェクト内のアプリで共用する |
 | Artifact Registry | `lodestone-watcher`（`asia-northeast1`） | コンテナイメージ。直近3世代だけ残す |
-| Secret Manager | `god-discord-webhook-url` | 本番の Discord Webhook URL |
-| Cloud Run Jobs | `lodestone-watcher-god` | アプリ本体 |
-| Cloud Scheduler | `lodestone-watcher-god-scheduler-trigger` | ジョブの定期起動 |
-| サービスアカウント（実行用） | `cwls-god-runner` | ジョブの実行。バケットの `lodestone-watcher/` 配下とシークレットだけにアクセスできる |
-| サービスアカウント（起動用） | `cwls-god-scheduler` | Scheduler からジョブを起動する |
+| Secret Manager | `{cwls}-discord-webhook-url` | 本番の Discord Webhook URL |
+| Cloud Run Jobs | `lodestone-watcher-{cwls}` | アプリ本体 |
+| Cloud Scheduler | `lodestone-watcher-{cwls}-scheduler-trigger` | ジョブの定期起動 |
+| サービスアカウント（実行用） | `cwls-{cwls}-runner` | ジョブの実行。バケットの `lodestone-watcher/` 配下とシークレットだけにアクセスできる |
+| サービスアカウント（起動用） | `cwls-{cwls}-scheduler` | Scheduler からジョブを起動する |
 | サービスアカウント（デプロイ用） | `lodestone-watcher-deployer` | GitHub Actions からイメージの push とジョブの更新を行う |
 | Workload Identity プール / プロバイダ | `github` / `github-actions` | GitHub Actions から鍵ファイルなしで認証する |
 
@@ -31,16 +33,16 @@
 ```powershell
 $env:CLOUDSDK_ACTIVE_CONFIG_NAME = "lodestone-watcher"
 
-$PROJECT_ID     = "ff14-516101"
-$PROJECT_NUMBER = "392151386138"
+$PROJECT_ID     = "{project}"
+$PROJECT_NUMBER = "{project_number}"   # gcloud projects describe $PROJECT_ID --format="value(projectNumber)"
 $REGION         = "asia-northeast1"
 $REPOSITORY     = "lodestone-watcher"
 $IMAGE_BASE     = "$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/lodestone-watcher"
-$GITHUB_REPO_ID = "1473099984"   # gh api repos/<owner>/<repo> --jq .id
+$GITHUB_REPO_ID = "{repository_id}"    # gh api repos/{owner}/{repo} --jq .id
 
 # CWLS ごとの値
-$CWLS          = "god"
-$CWLS_ID       = "<CWLS ID>"
+$CWLS          = "{cwls}"
+$CWLS_ID       = "{cwls_id}"
 $JOB           = "lodestone-watcher-$CWLS"
 $STATE_BUCKET  = "$PROJECT_ID-$CWLS-prod"
 $SECRET        = "$CWLS-discord-webhook-url"
