@@ -19,10 +19,7 @@ export class HttpLodestoneClient implements LodestoneClient {
     // ページ取得中の加入・脱退で同じメンバーが2ページに出ることがあるため、ID で重複を除く
     const members = new Map<string, Member>();
     let reportedTotal: number | undefined;
-    let url: string | undefined = new URL(
-      `/lodestone/crossworld_linkshell/${cwlsId}/`,
-      this.baseUrl,
-    ).toString();
+    let url: string | undefined = new URL(`/lodestone/crossworld_linkshell/${cwlsId}/`, this.baseUrl).toString();
 
     for (let page = 1; url !== undefined; page++) {
       if (page > MAX_MEMBER_PAGES) {
@@ -46,11 +43,7 @@ export class HttpLodestoneClient implements LodestoneClient {
     try {
       return parseBlogListPage(await this.http.getHtml(member.blogListUrl), this.baseUrl);
     } catch (error) {
-      if (
-        error instanceof LodestoneHttpError &&
-        error.status === 403 &&
-        isPrivatePage(error.body)
-      ) {
+      if (error instanceof LodestoneHttpError && error.status === 403 && isPrivatePage(error.body)) {
         return [];
       }
       throw error;

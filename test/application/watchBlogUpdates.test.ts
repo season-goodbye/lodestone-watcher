@@ -198,12 +198,7 @@ describe("watchBlogUpdates", () => {
 
     it("1メンバーあたりの通知は上限件数までで、残りは次回に通知する", async () => {
       await recordInitialState([member(1)], { "10000001": [entry(100, 1000)] });
-      lodestone.blogs.set("10000001", [
-        entry(103, 1300),
-        entry(102, 1200),
-        entry(101, 1100),
-        entry(100, 1000),
-      ]);
+      lodestone.blogs.set("10000001", [entry(103, 1300), entry(102, 1200), entry(101, 1100), entry(100, 1000)]);
       const options = { ...OPTIONS, maxNotificationsPerMember: 2 };
 
       await watchBlogUpdates(deps, options);

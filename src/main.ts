@@ -22,15 +22,9 @@ async function main(): Promise<number> {
 
   const logger = new JsonLogger(config.logLevel);
   const deps = {
-    lodestone: new HttpLodestoneClient(
-      new LodestoneHttpClient({ intervalMs: config.requestIntervalMs }),
-      config.lodestoneBaseUrl,
-    ),
+    lodestone: new HttpLodestoneClient(new LodestoneHttpClient({ intervalMs: config.requestIntervalMs }), config.lodestoneBaseUrl),
     notifier: new DiscordWebhookNotifier({ webhookUrl: config.discordWebhookUrl }),
-    stateRepository: new GcsStateRepository(
-      new Storage().bucket(config.stateBucket),
-      config.stateObject,
-    ),
+    stateRepository: new GcsStateRepository(new Storage().bucket(config.stateBucket), config.stateObject),
     logger,
     now: () => new Date(),
   };

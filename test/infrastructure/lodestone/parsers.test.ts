@@ -1,21 +1,14 @@
 import { describe, expect, it } from "vitest";
-import {
-  isPrivatePage,
-  parseBlogListPage,
-} from "../../../src/infrastructure/lodestone/blogListParser.js";
+import { isPrivatePage, parseBlogListPage } from "../../../src/infrastructure/lodestone/blogListParser.js";
 import { parseCwlsMemberPage } from "../../../src/infrastructure/lodestone/cwlsMemberParser.js";
 import { LodestoneParseError } from "../../../src/infrastructure/lodestone/parseError.js";
 import { BASE_URL, readLodestoneFixture } from "../../helpers/fixtures.js";
 
-const CWLS_URL =
-  "https://jp.finalfantasyxiv.com/lodestone/crossworld_linkshell/0123456789abcdef0123456789abcdef01234567/";
+const CWLS_URL = "https://jp.finalfantasyxiv.com/lodestone/crossworld_linkshell/0123456789abcdef0123456789abcdef01234567/";
 
 describe("parseCwlsMemberPage", () => {
   it("1ページのみの一覧をパースする", () => {
-    const page = parseCwlsMemberPage(
-      readLodestoneFixture("cwls-members-single-page.html"),
-      BASE_URL,
-    );
+    const page = parseCwlsMemberPage(readLodestoneFixture("cwls-members-single-page.html"), BASE_URL);
 
     expect(page.members).toHaveLength(3);
     expect(page.members[0]).toEqual({
@@ -30,10 +23,7 @@ describe("parseCwlsMemberPage", () => {
   });
 
   it("次ページがあれば URL を返す", () => {
-    const page = parseCwlsMemberPage(
-      readLodestoneFixture("cwls-members-page1-of-2.html"),
-      BASE_URL,
-    );
+    const page = parseCwlsMemberPage(readLodestoneFixture("cwls-members-page1-of-2.html"), BASE_URL);
 
     expect(page.members.map((m) => m.characterId)).toEqual(["10000001", "10000002", "10000003"]);
     expect(page.reportedTotal).toBe(4);
@@ -41,20 +31,14 @@ describe("parseCwlsMemberPage", () => {
   });
 
   it("最終ページでは次ページ URL がない", () => {
-    const page = parseCwlsMemberPage(
-      readLodestoneFixture("cwls-members-page2-of-2.html"),
-      BASE_URL,
-    );
+    const page = parseCwlsMemberPage(readLodestoneFixture("cwls-members-page2-of-2.html"), BASE_URL);
 
     expect(page.members.map((m) => m.characterId)).toEqual(["10000004"]);
     expect(page.nextPageUrl).toBeUndefined();
   });
 
   it("総メンバー数の表示がなければ reportedTotal は undefined", () => {
-    const html = readLodestoneFixture("cwls-members-single-page.html").replace(
-      /<div class="parts__total">[^<]*<\/div>/,
-      "",
-    );
+    const html = readLodestoneFixture("cwls-members-single-page.html").replace(/<div class="parts__total">[^<]*<\/div>/, "");
     expect(parseCwlsMemberPage(html, BASE_URL).reportedTotal).toBeUndefined();
   });
 
@@ -69,10 +53,7 @@ describe("parseCwlsMemberPage", () => {
 
 describe("parseBlogListPage", () => {
   it("記事をパースする（新しい順のまま）", () => {
-    const entries = parseBlogListPage(
-      readLodestoneFixture("blog-list-with-entries.html"),
-      BASE_URL,
-    );
+    const entries = parseBlogListPage(readLodestoneFixture("blog-list-with-entries.html"), BASE_URL);
 
     expect(entries).toHaveLength(3);
     expect(entries[0]).toEqual({
@@ -96,10 +77,7 @@ describe("parseBlogListPage", () => {
   });
 
   it("記事の投稿日時が取れなければ LodestoneParseError", () => {
-    const html = readLodestoneFixture("blog-list-with-entries.html").replace(
-      "ldst_strftime(1767139200",
-      "format_date(1767139200",
-    );
+    const html = readLodestoneFixture("blog-list-with-entries.html").replace("ldst_strftime(1767139200", "format_date(1767139200");
     expect(() => parseBlogListPage(html, BASE_URL)).toThrow(LodestoneParseError);
   });
 });

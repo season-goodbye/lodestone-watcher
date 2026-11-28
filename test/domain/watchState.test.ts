@@ -58,10 +58,7 @@ describe("createEmptyState", () => {
 describe("detectNewEntries", () => {
   it("latestPostedAt より新しく、未通知の記事を古い順に返す", () => {
     const entries = [entry(103, 1300), entry(102, 1200), entry(100, 1000), entry(99, 900)];
-    expect(detectNewEntries(memberState(), entries, 5).map((e) => e.entryId)).toEqual([
-      "102",
-      "103",
-    ]);
+    expect(detectNewEntries(memberState(), entries, 5).map((e) => e.entryId)).toEqual(["102", "103"]);
   });
 
   it("新しくても通知済み ID は除外する", () => {
@@ -82,10 +79,7 @@ describe("detectNewEntries", () => {
 
   it("上限を超えた場合は古い順に limit 件だけ返す", () => {
     const entries = [entry(104, 1400), entry(103, 1300), entry(102, 1200), entry(101, 1100)];
-    expect(detectNewEntries(memberState(), entries, 2).map((e) => e.entryId)).toEqual([
-      "101",
-      "102",
-    ]);
+    expect(detectNewEntries(memberState(), entries, 2).map((e) => e.entryId)).toEqual(["101", "102"]);
   });
 
   it("記事がなければ空", () => {
@@ -95,12 +89,7 @@ describe("detectNewEntries", () => {
 
 describe("recordNewMember", () => {
   it("最新の投稿日時と記事 ID を記録する", () => {
-    const state = recordNewMember(
-      createEmptyState("cwls", NOW),
-      member(1),
-      [entry(3, 300), entry(1, 100), entry(2, 200)],
-      LATER,
-    );
+    const state = recordNewMember(createEmptyState("cwls", NOW), member(1), [entry(3, 300), entry(1, 100), entry(2, 200)], LATER);
     expect(findMemberState(state, "10000001")).toEqual({
       characterId: "10000001",
       name: "Member1 Example",
@@ -120,9 +109,7 @@ describe("recordNewMember", () => {
   });
 
   it("記事 ID は新しい方から上限件数まで保持する", () => {
-    const entries = Array.from({ length: NOTIFIED_ENTRY_HISTORY_LIMIT + 5 }, (_, i) =>
-      entry(i + 1, (i + 1) * 100),
-    );
+    const entries = Array.from({ length: NOTIFIED_ENTRY_HISTORY_LIMIT + 5 }, (_, i) => entry(i + 1, (i + 1) * 100));
     const state = recordNewMember(createEmptyState("cwls", NOW), member(1), entries, LATER);
     const ids = findMemberState(state, "10000001")?.notifiedEntryIds ?? [];
     expect(ids).toHaveLength(NOTIFIED_ENTRY_HISTORY_LIMIT);
@@ -174,19 +161,14 @@ describe("markEntryNotified", () => {
   });
 
   it("キャラ名を最新の値に更新する", () => {
-    const state = markEntryNotified(
-      stateWith(memberState()),
-      member(1, "Renamed Example"),
-      entry(101, 1100),
-      LATER,
-    );
+    const state = markEntryNotified(stateWith(memberState()), member(1, "Renamed Example"), entry(101, 1100), LATER);
     expect(findMemberState(state, "10000001")?.name).toBe("Renamed Example");
   });
 
   it("状態に存在しないメンバーはエラー", () => {
-    expect(() =>
-      markEntryNotified(createEmptyState("cwls", NOW), member(1), entry(1, 100), LATER),
-    ).toThrow("Member state not found: 10000001");
+    expect(() => markEntryNotified(createEmptyState("cwls", NOW), member(1), entry(1, 100), LATER)).toThrow(
+      "Member state not found: 10000001",
+    );
   });
 
   it("元の状態を変更しない", () => {

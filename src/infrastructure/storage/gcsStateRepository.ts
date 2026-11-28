@@ -1,11 +1,6 @@
 import type { Bucket } from "@google-cloud/storage";
 import { z } from "zod";
-import {
-  type LoadedState,
-  StateConflictError,
-  type StateRepository,
-  type StateVersion,
-} from "../../application/ports.js";
+import { type LoadedState, StateConflictError, type StateRepository, type StateVersion } from "../../application/ports.js";
 import type { WatchState } from "../../domain/watchState.js";
 
 const memberStateSchema = z.object({
@@ -38,9 +33,7 @@ export function parseState(json: string): WatchState {
   }
   const result = watchStateSchema.safeParse(raw);
   if (!result.success) {
-    throw new InvalidStateError(
-      `State JSON does not match schema: ${z.prettifyError(result.error)}`,
-    );
+    throw new InvalidStateError(`State JSON does not match schema: ${z.prettifyError(result.error)}`);
   }
   return result.data;
 }

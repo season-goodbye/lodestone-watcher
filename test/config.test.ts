@@ -53,9 +53,7 @@ describe("loadConfig", () => {
   it("必須値がなければ変数名を含む ConfigError", () => {
     expect(() => loadConfig({ ...requiredEnv, CWLS_ID: "" })).toThrow(ConfigError);
     expect(() => loadConfig({ ...requiredEnv, STATE_BUCKET: "  " })).toThrow(ConfigError);
-    expect(() => loadConfig({ STATE_BUCKET: "my-bucket" })).toThrow(
-      /CWLS_ID: required.*DISCORD_WEBHOOK_URL: required/,
-    );
+    expect(() => loadConfig({ STATE_BUCKET: "my-bucket" })).toThrow(/CWLS_ID: required.*DISCORD_WEBHOOK_URL: required/);
   });
 
   it("不正な値は ConfigError", () => {

@@ -18,11 +18,9 @@ export class ConfigError extends Error {
 }
 
 /** `.env` で `KEY=` のように空にした値は未設定として扱う */
-const emptyAsUndefined = <T extends z.ZodType>(schema: T) =>
-  z.preprocess((value) => (value === "" ? undefined : value), schema);
+const emptyAsUndefined = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (value === "" ? undefined : value), schema);
 
-const requiredMessage = (message: string) => (issue: { code: string }) =>
-  issue.code === "invalid_type" ? "required" : message;
+const requiredMessage = (message: string) => (issue: { code: string }) => (issue.code === "invalid_type" ? "required" : message);
 
 const requiredString = emptyAsUndefined(
   z
@@ -34,9 +32,7 @@ const positiveInt = z.coerce.number().int().positive();
 
 const envSchema = z.object({
   CWLS_ID: requiredString,
-  DISCORD_WEBHOOK_URL: emptyAsUndefined(
-    z.url({ protocol: /^https$/, error: requiredMessage("must be an https URL") }),
-  ),
+  DISCORD_WEBHOOK_URL: emptyAsUndefined(z.url({ protocol: /^https$/, error: requiredMessage("must be an https URL") })),
   STATE_BUCKET: requiredString,
   STATE_OBJECT: emptyAsUndefined(z.string().default("lodestone-watcher/state.json")),
   LODESTONE_BASE_URL: emptyAsUndefined(z.url().default("https://jp.finalfantasyxiv.com")),

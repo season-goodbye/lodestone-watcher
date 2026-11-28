@@ -55,10 +55,7 @@ export class MemberListIncompleteError extends Error {
  *
  * 状態の保存に失敗した場合（競合を含む）は例外を投げて中断する。
  */
-export async function watchBlogUpdates(
-  deps: WatchBlogUpdatesDeps,
-  options: WatchBlogUpdatesOptions,
-): Promise<WatchBlogUpdatesResult> {
+export async function watchBlogUpdates(deps: WatchBlogUpdatesDeps, options: WatchBlogUpdatesOptions): Promise<WatchBlogUpdatesResult> {
   const { lodestone, logger, now } = deps;
   const store = await StateStore.open(deps.stateRepository, options.cwlsId, now);
 
@@ -114,10 +111,7 @@ export async function watchBlogUpdates(
   return result;
 }
 
-type MemberOutcome =
-  | { kind: "skipped" }
-  | { kind: "recorded" }
-  | { kind: "processed"; notifiedCount: number; failed: boolean };
+type MemberOutcome = { kind: "skipped" } | { kind: "recorded" } | { kind: "processed"; notifiedCount: number; failed: boolean };
 
 async function processMember(
   deps: WatchBlogUpdatesDeps,
@@ -176,11 +170,7 @@ class StateStore {
     private version: StateVersion | null,
   ) {}
 
-  static async open(
-    repository: StateRepository,
-    cwlsId: string,
-    now: () => Date,
-  ): Promise<StateStore> {
+  static async open(repository: StateRepository, cwlsId: string, now: () => Date): Promise<StateStore> {
     const loaded = await repository.load();
     if (loaded === null) {
       return new StateStore(repository, createEmptyState(cwlsId, now()), null);

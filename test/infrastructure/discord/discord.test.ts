@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BlogEntry } from "../../../src/domain/blogEntry.js";
 import type { Member } from "../../../src/domain/member.js";
 import { buildEmbed } from "../../../src/infrastructure/discord/embedBuilder.js";
-import {
-  DiscordWebhookError,
-  DiscordWebhookNotifier,
-} from "../../../src/infrastructure/discord/webhookNotifier.js";
+import { DiscordWebhookError, DiscordWebhookNotifier } from "../../../src/infrastructure/discord/webhookNotifier.js";
 
 const WEBHOOK_URL = "https://discord.com/api/webhooks/123/secret-token";
 
@@ -66,8 +63,7 @@ function setup(responses: Response[], maxRetries?: number) {
   return { notifier, fetch, sleep };
 }
 
-const rateLimited = (body: unknown, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status: 429, headers });
+const rateLimited = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 429, headers });
 
 describe("DiscordWebhookNotifier", () => {
   it("Embed を POST し、メンションを無効にする", async () => {
@@ -86,10 +82,7 @@ describe("DiscordWebhookNotifier", () => {
   });
 
   it("429 なら本文の retry_after だけ待ってリトライする", async () => {
-    const { notifier, fetch, sleep } = setup([
-      rateLimited({ retry_after: 1.25 }),
-      new Response(null, { status: 204 }),
-    ]);
+    const { notifier, fetch, sleep } = setup([rateLimited({ retry_after: 1.25 }), new Response(null, { status: 204 })]);
 
     await notifier.notifyNewEntry(member, entry);
 
@@ -98,10 +91,7 @@ describe("DiscordWebhookNotifier", () => {
   });
 
   it("本文に retry_after がなければ Retry-After ヘッダーを使う", async () => {
-    const { notifier, sleep } = setup([
-      rateLimited({}, { "Retry-After": "2" }),
-      new Response(null, { status: 204 }),
-    ]);
+    const { notifier, sleep } = setup([rateLimited({}, { "Retry-After": "2" }), new Response(null, { status: 204 })]);
 
     await notifier.notifyNewEntry(member, entry);
 
@@ -109,19 +99,14 @@ describe("DiscordWebhookNotifier", () => {
   });
 
   it("429 がリトライ上限を超えたら DiscordWebhookError", async () => {
-    const { notifier, fetch } = setup(
-      [rateLimited({ retry_after: 1 }), rateLimited({ retry_after: 1 })],
-      1,
-    );
+    const { notifier, fetch } = setup([rateLimited({ retry_after: 1 }), rateLimited({ retry_after: 1 })], 1);
 
     await expect(notifier.notifyNewEntry(member, entry)).rejects.toThrow(DiscordWebhookError);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("429 以外のエラーはリトライせず DiscordWebhookError（URL はメッセージに含めない）", async () => {
-    const { notifier, fetch } = setup([
-      new Response('{"message": "Unknown Webhook"}', { status: 404 }),
-    ]);
+    const { notifier, fetch } = setup([new Response('{"message": "Unknown Webhook"}', { status: 404 })]);
 
     const error = await notifier.notifyNewEntry(member, entry).catch((e: unknown) => e);
 

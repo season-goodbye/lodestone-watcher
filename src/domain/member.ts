@@ -15,10 +15,7 @@ export type Member = {
  *   総数の表示がなくなっても動き続けられるよう、取得できない場合はこの判定をスキップする
  * - 総数 < パースした人数はページ取得中の加入で起こりうるため、不完全とはみなさない
  */
-export function isMemberListIncomplete(
-  members: readonly Member[],
-  reportedTotal: number | undefined,
-): boolean {
+export function isMemberListIncomplete(members: readonly Member[], reportedTotal: number | undefined): boolean {
   if (members.length === 0) {
     return true;
   }

@@ -36,11 +36,7 @@ export function findMemberState(state: WatchState, characterId: string): MemberS
  * `投稿日時 > latestPostedAt` かつ `notifiedEntryIds に含まれない` 記事を、古い順に最大 `limit` 件返す。
  * 上限を超えた分は latestPostedAt より新しいまま残るため、次回の実行で通知される。
  */
-export function detectNewEntries(
-  memberState: MemberState,
-  entries: readonly BlogEntry[],
-  limit: number,
-): BlogEntry[] {
+export function detectNewEntries(memberState: MemberState, entries: readonly BlogEntry[], limit: number): BlogEntry[] {
   const notified = new Set(memberState.notifiedEntryIds);
   const latest = memberState.latestPostedAt;
   return entries
@@ -54,12 +50,7 @@ export function detectNewEntries(
  * 新規メンバー（状態に存在しないメンバー）を記録する。通知はしない前提。
  * 現在の記事をすべて通知済みとして扱う。
  */
-export function recordNewMember(
-  state: WatchState,
-  member: Member,
-  entries: readonly BlogEntry[],
-  now: Date,
-): WatchState {
+export function recordNewMember(state: WatchState, member: Member, entries: readonly BlogEntry[], now: Date): WatchState {
   const sorted = entries.toSorted(compareByPostedAtAsc);
   const memberState: MemberState = {
     characterId: member.characterId,
@@ -75,20 +66,12 @@ export function recordNewMember(
  * 記事を通知済みとして記録する。
  * キャラ名・日記一覧 URL も最新の値に更新する。
  */
-export function markEntryNotified(
-  state: WatchState,
-  member: Member,
-  entry: BlogEntry,
-  now: Date,
-): WatchState {
+export function markEntryNotified(state: WatchState, member: Member, entry: BlogEntry, now: Date): WatchState {
   const current = findMemberState(state, member.characterId);
   if (current === undefined) {
     throw new Error(`Member state not found: ${member.characterId}`);
   }
-  const latestPostedAt =
-    current.latestPostedAt === null
-      ? entry.postedAt
-      : Math.max(current.latestPostedAt, entry.postedAt);
+  const latestPostedAt = current.latestPostedAt === null ? entry.postedAt : Math.max(current.latestPostedAt, entry.postedAt);
   const notifiedEntryIds = current.notifiedEntryIds.includes(entry.entryId)
     ? current.notifiedEntryIds
     : trimHistory([...current.notifiedEntryIds, entry.entryId]);
@@ -119,9 +102,7 @@ export function removeLeftMembers(
   if (removedCharacterIds.length === 0) {
     return { state, removedCharacterIds };
   }
-  const members = Object.fromEntries(
-    Object.entries(state.members).filter(([id]) => currentIds.has(id)),
-  );
+  const members = Object.fromEntries(Object.entries(state.members).filter(([id]) => currentIds.has(id)));
   return {
     state: { ...state, updatedAt: now.toISOString(), members },
     removedCharacterIds,

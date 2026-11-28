@@ -43,10 +43,7 @@ export function parseCwlsMemberPage(html: string, baseUrl: string): CwlsMemberPa
 
   const next = main.find("a.btn__pager__next").first();
   const nextHref = next.attr("href");
-  const hasNextPage =
-    nextHref !== undefined &&
-    !next.hasClass("btn__pager__no") &&
-    !nextHref.startsWith("javascript:");
+  const hasNextPage = nextHref !== undefined && !next.hasClass("btn__pager__no") && !nextHref.startsWith("javascript:");
 
   return {
     members,

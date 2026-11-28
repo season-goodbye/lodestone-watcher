@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  LodestoneHttpClient,
-  LodestoneHttpError,
-} from "../../../src/infrastructure/lodestone/httpClient.js";
+import { LodestoneHttpClient, LodestoneHttpError } from "../../../src/infrastructure/lodestone/httpClient.js";
 
 function setup(responses: Response[]) {
   let clock = 0;
@@ -44,11 +41,7 @@ describe("LodestoneHttpClient", () => {
   });
 
   it("初回は待たず、2回目以降はリクエスト間隔の残りだけ待つ", async () => {
-    const { client, sleep, advance } = setup([
-      new Response("1"),
-      new Response("2"),
-      new Response("3"),
-    ]);
+    const { client, sleep, advance } = setup([new Response("1"), new Response("2"), new Response("3")]);
 
     await client.getHtml("https://example.com/1");
     expect(sleep).not.toHaveBeenCalled();

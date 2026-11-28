@@ -55,10 +55,7 @@ class FakeBucket {
         }
         return [Buffer.from(object.contents, "utf8")];
       },
-      async save(
-        contents: string,
-        saveOptions: { preconditionOpts: { ifGenerationMatch: string | number } },
-      ) {
+      async save(contents: string, saveOptions: { preconditionOpts: { ifGenerationMatch: string | number } }) {
         bucket.saveCalls.push({ name, options: saveOptions });
         const current = bucket.objects.get(name)?.generation ?? 0;
         if (String(current) !== String(saveOptions.preconditionOpts.ifGenerationMatch)) {
@@ -111,9 +108,7 @@ describe("GcsStateRepository", () => {
     const bucket = new FakeBucket();
     bucket.objects.set("state.json", { contents: "not json", generation: 42 });
 
-    await expect(new GcsStateRepository(bucket.asBucket(), "state.json").load()).rejects.toThrow(
-      InvalidStateError,
-    );
+    await expect(new GcsStateRepository(bucket.asBucket(), "state.json").load()).rejects.toThrow(InvalidStateError);
   });
 
   it("新規作成時は ifGenerationMatch=0 で保存し、新しい世代番号を返す", async () => {
@@ -136,10 +131,7 @@ describe("GcsStateRepository", () => {
     const repository = new GcsStateRepository(bucket.asBucket(), "state.json");
     const first = await repository.save(state, null);
 
-    const second = await repository.save(
-      { ...state, updatedAt: "2026-11-27T12:15:00.000Z" },
-      first,
-    );
+    const second = await repository.save({ ...state, updatedAt: "2026-11-27T12:15:00.000Z" }, first);
 
     expect(second).toBe("101");
   });
@@ -161,8 +153,6 @@ describe("GcsStateRepository", () => {
     };
     bucket.file = () => file;
 
-    await expect(
-      new GcsStateRepository(bucket.asBucket(), "state.json").save(state, null),
-    ).rejects.toThrow("HTTP 500");
+    await expect(new GcsStateRepository(bucket.asBucket(), "state.json").save(state, null)).rejects.toThrow("HTTP 500");
   });
 });
