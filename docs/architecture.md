@@ -6,12 +6,12 @@
 |---|---|
 | 言語 / ランタイム | TypeScript 7（Go 製ネイティブ tsc） / Node.js 26 LTS |
 | ビルド | `tsc` で `dist/` に JS を出力し、`node dist/main.js` で実行（マルチステージ Docker、`node:26-slim`） |
-| 実行環境 | Cloud Run Jobs + Cloud Scheduler（15分ごと） |
+| 実行環境 | Cloud Run Jobs + Cloud Scheduler（定期実行。間隔・時間帯は Scheduler のスケジュールで決める） |
 | 状態保存 | Cloud Storage（JSON 1ファイル） |
 | シークレット | Secret Manager（Cloud Run Jobs の環境変数としてマウント） |
 | 通知 | Discord Webhook |
 | デプロイ | GitHub Actions → Artifact Registry → Cloud Run Jobs（Workload Identity 連携） |
-| イメージ管理 | Artifact Registry（`asia-northeast1`）。タグはコミット SHA、クリーンアップポリシーで直近3世代のみ保持 |
+| イメージ管理 | Artifact Registry。タグはコミット SHA。古いイメージはクリーンアップポリシー（`deploy/artifact-registry-cleanup-policy.json`）で削除する |
 
 ### Dependencies
 
@@ -81,7 +81,7 @@ lodestone-watcher/
 │   └── infrastructure/
 ├── docs/                               # 設計・調査・構築手順・コーディングルール
 ├── deploy/
-│   └── artifact-registry-cleanup-policy.json # イメージを直近3世代だけ残すポリシー
+│   └── artifact-registry-cleanup-policy.json # 古いイメージを削除するクリーンアップポリシー
 ├── .github/workflows/
 │   ├── ci.yml                          # PR / main push 時: lint / typecheck / test / build + Docker ビルド
 │   └── deploy.yml                      # main push 時: build → Artifact Registry → Cloud Run Jobs

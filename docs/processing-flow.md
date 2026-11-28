@@ -6,7 +6,7 @@ FF14 Lodestone の CWLS メンバーの日記更新を検知し、Discord Webhoo
 
 ```mermaid
 flowchart LR
-    scheduler["Cloud Scheduler<br/>(15分ごと)"] -->|起動| job["Cloud Run Jobs<br/>lodestone-watcher"]
+    scheduler["Cloud Scheduler<br/>(定期実行)"] -->|起動| job["Cloud Run Jobs<br/>lodestone-watcher"]
     job -->|スクレイピング| lodestone["Lodestone"]
     job -->|状態の読み書き| gcs[("Cloud Storage<br/>state.json")]
     job -->|Webhook URL取得| secret["Secret Manager"]
@@ -34,7 +34,7 @@ flowchart TD
     membersShort -->|はい| abort
     membersShort -->|いいえ| loop
 
-    subgraph loop [メンバーごとに順番に処理 1〜2秒間隔]
+    subgraph loop [メンバーごとに順番に処理（リクエスト間隔は REQUEST_INTERVAL_MS）]
         fetchBlog[日記一覧 1ページ目を取得] --> blogOk{取得成功?}
         blogOk -->|失敗| skip[スキップ<br/>状態は前回のまま]
         blogOk -->|成功| isNew{状態に<br/>存在する?}
@@ -77,11 +77,12 @@ flowchart TD
 ```
 
 - 1メッセージは全件届くか、まったく届かないかのどちらかになるため、通知の失敗はメンバー単位で扱う
+- 待ち時間の上限（60秒）は `webhookNotifier.ts` の定数で決めている
 - Discord の Embed 上限（1メッセージ10個）を超えないよう、`MAX_NOTIFICATIONS_PER_MEMBER` は最大10に制限する
 
 ### Message Format
 
-1メッセージ = 本文（`content`）+ 記事ごとの Embed（古い順、最大10個）。
+1メッセージ = 本文（`content`）+ 記事ごとの Embed（古い順、最大 `MAX_NOTIFICATIONS_PER_MEMBER` 個）。
 
 - `content`: `<キャラ名> さんの日記を見つけたよ！`
 - `allowed_mentions`: `{ "parse": [] }`（キャラ名・タイトルに含まれる `@everyone` などでメンションしない）
@@ -143,13 +144,16 @@ flowchart TD
 | 個別キャラの日記取得失敗（404など） | スキップ。状態は前回のまま（日記0件・キャラ非公開の場合は失敗ではなく「記事0件」として扱う） |
 | Discord が 429 を返す | `retry_after` だけ待ってリトライ。待ち時間が60秒を超える場合は待たずに通知失敗とする（ジョブのタイムアウトを避ける） |
 | Discord 通知失敗 | そのメンバーの状態は更新しない → 次回まとめて再試行（他のメンバーの処理は続行し、終了コードは 1） |
-| 状態保存の競合（世代番号不一致） | 保存せず終了 |
+| 状態保存の競合（世代番号不一致） | 保存せず異常終了（exit 1）。処理しきれなかったメンバーは次の実行で処理される |
+| 実行が重なる（手動実行と定期実行など） | 防げない（下記 Design Principles）。どちらの実行も通知してから保存するため、同じ新着が二重に通知されうる。後から保存しようとした方は競合で異常終了する |
 
 ## Design Principles
 
-- **取りこぼしより重複を許容**: 通知成功後〜保存前に異常終了した場合のみ、次回重複通知の可能性がある
+- **取りこぼしより重複を許容**: 次の場合は同じ新着が重複して通知されうる
+  - 通知に成功してから保存するまでの間に異常終了した（次の実行で再通知される）
+  - 実行が重なった（どちらの実行も、相手の保存前の状態を見て通知する）
 - **通知したキャラ単位で保存**: 重複が起きうる範囲を最小化する
 - **記録のみの変更はまとめて保存**: 新規メンバーの記録・脱退メンバーの削除は通知を伴わないため、次の保存か最後の保存に相乗りさせる（途中で異常終了しても次回また記録されるだけ）。GCS の同一オブジェクトへの書き込み制限（約1回/秒）も避けられる
 - **1メンバー1メッセージ**: 1回の実行で同じメンバーの新着は1メッセージにまとめ、チャンネルが通知で埋まるのを防ぐ
 - **通知の上限**: 1キャラあたり1回の実行で `MAX_NOTIFICATIONS_PER_MEMBER` 件まで（新しい方から。超えた分は次回に回さず捨てる）
-- **同時実行の防止**: Cloud Run Jobs は `parallelism=1`、タイムアウト10分。加えて `ifGenerationMatch` で楽観ロック
+- **実行の重なり**: Cloud Run Jobs の `parallelism=1` は1回の実行の中のタスク数の設定で、実行どうしの重なりは防げない。定期実行は1回の所要時間より十分長い間隔にし、手動実行は定期実行の時刻を避ける。重なった場合も `ifGenerationMatch` の楽観ロックで状態の上書き（取りこぼし）は防ぐ

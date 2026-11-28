@@ -9,7 +9,7 @@
 | リソース | 名前 | 役割 |
 |---|---|---|
 | Cloud Storage バケット | `{project}-{cwls}-prod` / `{project}-{cwls}-dev` | 状態 JSON（`lodestone-watcher/state.json`）。本番とローカルで分ける。バケットはプロジェクト内のアプリで共用する |
-| Artifact Registry | `lodestone-watcher`（`asia-northeast1`） | コンテナイメージ。直近3世代だけ残す |
+| Artifact Registry | `lodestone-watcher`（`asia-northeast1`） | コンテナイメージ。古いイメージはクリーンアップポリシーで削除する |
 | Secret Manager | `{cwls}-discord-webhook-url` | 本番の Discord Webhook URL |
 | Cloud Run Jobs | `lodestone-watcher-{cwls}` | アプリ本体 |
 | Cloud Scheduler | `lodestone-watcher-{cwls}-scheduler-trigger` | ジョブの定期起動 |
@@ -238,4 +238,4 @@ Webhook URL を差し替えるときは、Console でシークレットに新し
 | Console で作った Scheduler が Compute Engine の既定 SA で動く | 作成時に SA を選び直すか、`gcloud scheduler jobs update http --oauth-service-account-email` で起動用 SA に差し替える |
 | GitHub Actions の WIF 認証が通らない | プロバイダの条件と実際のトークンが合っていない。リポジトリ名の変更に注意（条件はリポジトリ ID で書く） |
 | SA を削除したあと、権限が `deleted:serviceAccount:...` として残る | SA を消す前に、バケット・シークレット・ジョブなどに付けた権限を外す |
-| 手動実行と定期実行が重なる | `--parallelism` は1回の実行の中のタスク数で、実行どうしの重なりは防げない。状態 JSON の楽観ロックで二重保存は防がれ、後から保存しようとした方が `StateConflictError` で終わる（次の実行で処理される） |
+| 手動実行と定期実行が重なる | `--parallelism` は1回の実行の中のタスク数で、実行どうしの重なりは防げない。どちらの実行も通知してから保存するため、同じ新着が二重に通知されうる。状態 JSON の楽観ロックで上書きは防がれ、後から保存しようとした方が `StateConflictError` で終わる。手動実行は定期実行の時刻を避ける |
