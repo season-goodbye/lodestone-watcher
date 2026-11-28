@@ -1,0 +1,62 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  # 再デプロイ用。WIF の条件で main 以外からは認証できない
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Workload Identity 連携で GitHub の OIDC トークンを発行するために必要
+  id-token: write
+
+# デプロイ中に次の push が来ても、途中で止めずに順番に実行する
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPOSITORY }}/lodestone-watcher:${{ github.sha }}
+
+jobs:
+  deploy:
+    name: Build, push, and update Cloud Run Job
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+          token_format: access_token
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      # タグはコミット SHA。Cloud Run は amd64 で動かす
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Update Cloud Run Job image
+        run: gcloud run jobs update "$JOB" --region="$REGION" --image="$IMAGE" --quiet
+        env:
+          JOB: ${{ vars.CLOUD_RUN_JOB }}
+          REGION: ${{ vars.GCP_REGION }}
