@@ -123,6 +123,31 @@ describe("DiscordWebhookNotifier", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("エラーメッセージに含めるレスポンスの本文は切り詰める", async () => {
+    const { notifier } = setup([new Response("x".repeat(1000), { status: 400 })]);
+
+    const error = await notifier.notifyNewEntries(member, [entry]).catch((e: unknown) => e);
+
+    expect((error as Error).message).toBe(`Discord webhook responded with HTTP 400: ${"x".repeat(500)}…`);
+    expect(error).toMatchObject({ responseBody: "x".repeat(1000) });
+  });
+
+  it("429 の待ち時間が60秒を超えるなら待たずに DiscordWebhookError", async () => {
+    const { notifier, fetch, sleep } = setup([rateLimited({ retry_after: 60.5 })]);
+
+    await expect(notifier.notifyNewEntries(member, [entry])).rejects.toThrow(DiscordWebhookError);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("429 の待ち時間がちょうど60秒なら待ってリトライする", async () => {
+    const { notifier, sleep } = setup([rateLimited({ retry_after: 60 }), new Response(null, { status: 204 })]);
+
+    await notifier.notifyNewEntries(member, [entry]);
+
+    expect(sleep).toHaveBeenCalledWith(60_000);
+  });
+
   it("429 以外のエラーはリトライせず DiscordWebhookError（URL はメッセージに含めない）", async () => {
     const { notifier, fetch } = setup([new Response('{"message": "Unknown Webhook"}', { status: 404 })]);
 
@@ -130,6 +155,8 @@ describe("DiscordWebhookNotifier", () => {
 
     expect(error).toBeInstanceOf(DiscordWebhookError);
     expect(error).toMatchObject({ status: 404 });
+    // 原因が分かるようレスポンスの本文は含めるが、URL（秘密情報）は含めない
+    expect(String((error as Error).message)).toContain("Unknown Webhook");
     expect(String((error as Error).message)).not.toContain("secret-token");
     expect(fetch).toHaveBeenCalledTimes(1);
   });

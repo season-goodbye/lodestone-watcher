@@ -13,8 +13,12 @@ export type DiscordWebhookNotifierOptions = {
   sleep?: (ms: number) => Promise<void>;
 };
 
+/** Maximum length of the response body included in the error message */
+const ERROR_BODY_MAX_LENGTH = 500;
+
 /**
  * The Discord webhook returned an error.
+ * The message includes the (truncated) response body, which explains the error (e.g. an invalid embed).
  * The webhook URL is a secret, so it is never included in the message.
  */
 export class DiscordWebhookError extends Error {
@@ -24,14 +28,23 @@ export class DiscordWebhookError extends Error {
     readonly status: number,
     readonly responseBody: string,
   ) {
-    super(`Discord webhook responded with HTTP ${status}`);
+    super(`Discord webhook responded with HTTP ${status}: ${truncate(responseBody, ERROR_BODY_MAX_LENGTH)}`);
   }
+}
+
+function truncate(text: string, maxLength: number): string {
+  return text.length <= maxLength ? text : `${text.slice(0, maxLength)}…`;
 }
 
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_TIMEOUT_MS = 10_000;
 /** Wait time used when retry_after is unavailable */
 const FALLBACK_RETRY_AFTER_MS = 1_000;
+/**
+ * Longest rate-limit wait to honor within a run. Longer waits (e.g. global rate limits) would
+ * exceed the job timeout, so the notification fails instead and is retried on the next run.
+ */
+const MAX_RETRY_AFTER_MS = 60_000;
 
 export class DiscordWebhookNotifier implements Notifier {
   private readonly fetch: typeof fetch;
@@ -73,7 +86,11 @@ export class DiscordWebhookNotifier implements Notifier {
       if (response.status !== 429 || attempt >= maxRetries) {
         throw new DiscordWebhookError(response.status, responseBody);
       }
-      await this.sleep(retryAfterMs(response, responseBody));
+      const waitMs = retryAfterMs(response, responseBody);
+      if (waitMs > MAX_RETRY_AFTER_MS) {
+        throw new DiscordWebhookError(response.status, responseBody);
+      }
+      await this.sleep(waitMs);
     }
   }
 }
