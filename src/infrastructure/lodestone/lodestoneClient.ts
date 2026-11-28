@@ -1,0 +1,47 @@
+import type { CwlsMemberList, LodestoneClient } from "../../application/ports.js";
+import type { BlogEntry } from "../../domain/blogEntry.js";
+import type { Member } from "../../domain/member.js";
+import { parseBlogListPage } from "./blogListParser.js";
+import { parseCwlsMemberPage } from "./cwlsMemberParser.js";
+import type { LodestoneHttpClient } from "./httpClient.js";
+import { LodestoneParseError } from "./parseError.js";
+
+/** 無限ループ防止用のページ数上限（1ページ50人） */
+const MAX_MEMBER_PAGES = 40;
+
+export class HttpLodestoneClient implements LodestoneClient {
+  constructor(
+    private readonly http: LodestoneHttpClient,
+    private readonly baseUrl: string,
+  ) {}
+
+  async fetchCwlsMembers(cwlsId: string): Promise<CwlsMemberList> {
+    // ページ取得中の加入・脱退で同じメンバーが2ページに出ることがあるため、ID で重複を除く
+    const members = new Map<string, Member>();
+    let reportedTotal: number | undefined;
+    let url: string | undefined = new URL(
+      `/lodestone/crossworld_linkshell/${cwlsId}/`,
+      this.baseUrl,
+    ).toString();
+
+    for (let page = 1; url !== undefined; page++) {
+      if (page > MAX_MEMBER_PAGES) {
+        throw new LodestoneParseError(`CWLS member list exceeded ${MAX_MEMBER_PAGES} pages`);
+      }
+      const parsed = parseCwlsMemberPage(await this.http.getHtml(url), this.baseUrl);
+      for (const member of parsed.members) {
+        if (!members.has(member.characterId)) {
+          members.set(member.characterId, member);
+        }
+      }
+      reportedTotal ??= parsed.reportedTotal;
+      url = parsed.nextPageUrl;
+    }
+
+    return { members: [...members.values()], reportedTotal };
+  }
+
+  async fetchBlogEntries(member: Member): Promise<BlogEntry[]> {
+    return parseBlogListPage(await this.http.getHtml(member.blogListUrl), this.baseUrl);
+  }
+}
