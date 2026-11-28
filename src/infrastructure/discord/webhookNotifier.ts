@@ -32,6 +32,11 @@ const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_TIMEOUT_MS = 10_000;
 /** Wait time used when retry_after is unavailable */
 const FALLBACK_RETRY_AFTER_MS = 1_000;
+/**
+ * Longest rate-limit wait to honor within a run. Longer waits (e.g. global rate limits) would
+ * exceed the job timeout, so the notification fails instead and is retried on the next run.
+ */
+const MAX_RETRY_AFTER_MS = 60_000;
 
 export class DiscordWebhookNotifier implements Notifier {
   private readonly fetch: typeof fetch;
@@ -73,7 +78,11 @@ export class DiscordWebhookNotifier implements Notifier {
       if (response.status !== 429 || attempt >= maxRetries) {
         throw new DiscordWebhookError(response.status, responseBody);
       }
-      await this.sleep(retryAfterMs(response, responseBody));
+      const waitMs = retryAfterMs(response, responseBody);
+      if (waitMs > MAX_RETRY_AFTER_MS) {
+        throw new DiscordWebhookError(response.status, responseBody);
+      }
+      await this.sleep(waitMs);
     }
   }
 }

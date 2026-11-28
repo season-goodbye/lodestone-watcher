@@ -69,7 +69,9 @@ flowchart TD
     entries[1メンバーの新着記事<br/>新しい方から上限件数・古い順] --> post[Webhook へ POST<br/>1メッセージに記事ごとの Embed を並べる]
     post --> status{レスポンス}
     status -->|2xx| record[latestPostedAt を<br/>通知した記事の最新投稿日時に更新]
-    status -->|429| wait[retry_after だけ待機] --> post
+    status -->|429| waitCheck{待ち時間が60秒以内?}
+    waitCheck -->|はい| wait[retry_after だけ待機] --> post
+    waitCheck -->|いいえ| stop
     status -->|その他エラー / リトライ上限| stop[状態を更新しない<br/>→ 次回まとめて再試行]
     record --> done([完了])
 ```
@@ -139,7 +141,7 @@ flowchart TD
 | 総メンバー数（`.parts__total`）が取得できない | ガードをスキップして続行（表示がなくなっても動き続けるようにする） |
 | 状態 JSON の `cwlsId` が設定の `CWLS_ID` と異なる | 状態を上書きせず異常終了（CWLS ごとに `STATE_OBJECT` を分ける） |
 | 個別キャラの日記取得失敗（404など） | スキップ。状態は前回のまま（日記0件・キャラ非公開の場合は失敗ではなく「記事0件」として扱う） |
-| Discord が 429 を返す | `retry_after` だけ待ってリトライ |
+| Discord が 429 を返す | `retry_after` だけ待ってリトライ。待ち時間が60秒を超える場合は待たずに通知失敗とする（ジョブのタイムアウトを避ける） |
 | Discord 通知失敗 | そのメンバーの状態は更新しない → 次回まとめて再試行（他のメンバーの処理は続行し、終了コードは 1） |
 | 状態保存の競合（世代番号不一致） | 保存せず終了 |
 

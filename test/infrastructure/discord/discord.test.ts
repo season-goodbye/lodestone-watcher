@@ -123,6 +123,22 @@ describe("DiscordWebhookNotifier", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("429 の待ち時間が60秒を超えるなら待たずに DiscordWebhookError", async () => {
+    const { notifier, fetch, sleep } = setup([rateLimited({ retry_after: 60.5 })]);
+
+    await expect(notifier.notifyNewEntries(member, [entry])).rejects.toThrow(DiscordWebhookError);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("429 の待ち時間がちょうど60秒なら待ってリトライする", async () => {
+    const { notifier, sleep } = setup([rateLimited({ retry_after: 60 }), new Response(null, { status: 204 })]);
+
+    await notifier.notifyNewEntries(member, [entry]);
+
+    expect(sleep).toHaveBeenCalledWith(60_000);
+  });
+
   it("429 以外のエラーはリトライせず DiscordWebhookError（URL はメッセージに含めない）", async () => {
     const { notifier, fetch } = setup([new Response('{"message": "Unknown Webhook"}', { status: 404 })]);
 
