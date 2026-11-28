@@ -2,12 +2,12 @@ import { getLogger } from "../../application/context.js";
 import type { LoadedState, StateRepository, StateVersion } from "../../application/ports.js";
 import type { WatchState } from "../../domain/watchState.js";
 
-/** 保存先がまだ存在しないときに、保存したことにして返すバージョン */
+/** Version returned as if saved when the stored state does not exist yet */
 const UNSAVED_VERSION = "unsaved";
 
 /**
- * 読み込みは委譲し、保存はスキップする StateRepository（ローカルでの繰り返し検証用）。
- * 同じ状態で何度も通知を試せるよう、状態は一切書き換えない。
+ * StateRepository that delegates loading and skips saving (for repeated local verification).
+ * Never modifies the state, so notifications can be tried again and again from the same state.
  */
 export class SkipSaveStateRepository implements StateRepository {
   constructor(private readonly inner: StateRepository) {}

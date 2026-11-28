@@ -1,22 +1,22 @@
 export type LodestoneHttpClientOptions = {
-  /** リクエスト開始の最小間隔（ミリ秒） */
+  /** Minimum interval between request starts (milliseconds) */
   intervalMs: number;
   timeoutMs?: number;
   userAgent?: string;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
-  /** 現在時刻（ミリ秒）。テスト用 */
+  /** Current time (milliseconds). For tests. */
   now?: () => number;
 };
 
-/** Lodestone が 2xx 以外を返した（メンテナンス中・404・非公開ページの 403 など） */
+/** Lodestone returned a non-2xx response (maintenance, 404, 403 for private pages, etc.) */
 export class LodestoneHttpError extends Error {
   override readonly name = "LodestoneHttpError";
 
   constructor(
     readonly url: string,
     readonly status: number,
-    /** エラーページの HTML（エラーの種類の判別用。ログには出さない） */
+    /** HTML of the error page (used to identify the error type; never logged) */
     readonly body: string,
   ) {
     super(`Lodestone responded with HTTP ${status}: ${url}`);
@@ -27,9 +27,9 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_USER_AGENT = "lodestone-watcher/0.1";
 
 /**
- * Lodestone の HTML を取得する HTTP クライアント。
- * 負荷をかけないよう、リクエストの開始間隔を `intervalMs` 以上あける。
- * メンテナンス時のレスポンスは未確認のため、2xx 以外はすべて失敗として扱う。
+ * HTTP client that fetches HTML from Lodestone.
+ * Keeps at least `intervalMs` between request starts to avoid putting load on the site.
+ * The maintenance response is unverified, so every non-2xx response is treated as a failure.
  */
 export class LodestoneHttpClient {
   private readonly fetch: typeof fetch;

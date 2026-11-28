@@ -6,7 +6,7 @@ import { buildEmbed } from "./embedBuilder.js";
 
 export type DiscordWebhookNotifierOptions = {
   webhookUrl: string;
-  /** 429 を受けたときの最大リトライ回数 */
+  /** Maximum number of retries on HTTP 429 */
   maxRetries?: number;
   timeoutMs?: number;
   fetch?: typeof fetch;
@@ -14,8 +14,8 @@ export type DiscordWebhookNotifierOptions = {
 };
 
 /**
- * Discord Webhook がエラーを返した。
- * Webhook URL は秘密情報のため、メッセージには含めない。
+ * The Discord webhook returned an error.
+ * The webhook URL is a secret, so it is never included in the message.
  */
 export class DiscordWebhookError extends Error {
   override readonly name = "DiscordWebhookError";
@@ -30,7 +30,7 @@ export class DiscordWebhookError extends Error {
 
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_TIMEOUT_MS = 10_000;
-/** retry_after が取れなかったときの待ち時間 */
+/** Wait time used when retry_after is unavailable */
 const FALLBACK_RETRY_AFTER_MS = 1_000;
 
 export class DiscordWebhookNotifier implements Notifier {
@@ -43,7 +43,7 @@ export class DiscordWebhookNotifier implements Notifier {
   }
 
   /**
-   * 1メッセージに記事ごとの Embed を並べて送る（全件届くか、まったく届かないか）
+   * Sends one embed per entry in a single message (all entries are delivered or none are).
    * cf. https://docs.discord.com/developers/resources/message
    */
   async notifyNewEntries(member: Member, entries: readonly BlogEntry[]): Promise<void> {
@@ -78,7 +78,7 @@ export class DiscordWebhookNotifier implements Notifier {
   }
 }
 
-/** 429 の待ち時間を、本文の retry_after（秒）→ Retry-After ヘッダー（秒）の順で取得する */
+/** Gets the 429 wait time from the body's retry_after (seconds), then the Retry-After header (seconds) */
 function retryAfterMs(response: Response, responseBody: string): number {
   const fromBody = parseRetryAfterFromBody(responseBody);
   if (fromBody !== undefined) {

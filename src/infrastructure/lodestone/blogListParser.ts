@@ -7,11 +7,11 @@ const POSTED_AT = /ldst_strftime\((\d+)/;
 const PRIVATE_PAGE_TEXT = "非公開に設定されています";
 
 /**
- * 日記一覧ページをパースする（新しい順）。
+ * Parses a blog list page (newest first).
  *
- * - 記事要素の構造が想定と異なる場合は、取りこぼしを防ぐため例外を投げる
- * - 記事が0件の場合、「表示できる日記がありません」（`.parts__zero`）がなければ
- *   ページ構造の変化とみなして例外を投げる（新着が静かに検知できなくなるのを防ぐ）
+ * - Throws if an entry element has an unexpected structure, so no entry is silently missed
+ * - With no entries, throws unless the empty-state message (`.parts__zero`) is present,
+ *   treating it as a page structure change (prevents new entries from silently going undetected)
  */
 export function parseBlogListPage(html: string, baseUrl: string): BlogEntry[] {
   const $ = cheerio.load(html);
@@ -44,8 +44,8 @@ export function parseBlogListPage(html: string, baseUrl: string): BlogEntry[] {
 }
 
 /**
- * キャラクターが非公開に設定されているときのエラーページか（HTTP 403 で返る）。
- * 404 なども同じエラーページの雛形のため、本文の文言で判別する（日本語版のみ対応）。
+ * Whether the page is the error page for a private character (returned with HTTP 403).
+ * 404 and others share the same error page template, so it is identified by its text (Japanese site only).
  */
 export function isPrivatePage(html: string): boolean {
   const $ = cheerio.load(html);

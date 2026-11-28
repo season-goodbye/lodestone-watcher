@@ -12,7 +12,7 @@ import {
 import { getLogger, now, withLogFields } from "./context.js";
 import type { LodestoneClient, Notifier, StateRepository, StateVersion } from "./ports.js";
 
-/** ログと時刻は ExecutionContext（context.ts）から取る */
+/** Logging and clock come from the ExecutionContext (context.ts) */
 export type WatchBlogUpdatesDeps = {
   lodestone: LodestoneClient;
   notifier: Notifier;
@@ -29,31 +29,31 @@ export type WatchBlogUpdatesResult = {
   newMemberCount: number;
   removedMemberCount: number;
   notifiedEntryCount: number;
-  /** 日記一覧の取得に失敗してスキップしたメンバー数 */
+  /** Number of members skipped because their blog list could not be fetched */
   skippedMemberCount: number;
-  /** 通知に失敗したメンバー数（次回再試行される） */
+  /** Number of members whose notification failed (retried on the next run) */
   notificationFailedMemberCount: number;
 };
 
-/** 状態 JSON の CWLS ID と設定の CWLS ID が異なる */
+/** The CWLS ID in the state JSON differs from the configured CWLS ID */
 export class CwlsMismatchError extends Error {
   override readonly name = "CwlsMismatchError";
 }
 
-/** メンバー一覧のパース漏れが疑われる */
+/** Some members appear to be missing from the parsed member list */
 export class MemberListIncompleteError extends Error {
   override readonly name = "MemberListIncompleteError";
 }
 
 /**
- * CWLS メンバーの日記更新を検知して通知する。
+ * Detects blog updates of CWLS members and notifies them.
  *
- * 保存タイミング:
- * - 通知したメンバーがいれば、そのメンバーの処理が終わるたびに保存する（重複通知の範囲を最小化）
- * - 新規メンバーの記録・脱退メンバーの削除は、次の保存か最後の保存にまとめる
- *   （途中で異常終了しても次回また記録されるだけで、通知には影響しない）
+ * When the state is saved:
+ * - After each member that was notified (to minimize duplicate notifications)
+ * - Recording new members and removing members who left are deferred to the next or final save
+ *   (if the run aborts midway, they are simply recorded again next time without affecting notifications)
  *
- * 状態の保存に失敗した場合（競合を含む）は例外を投げて中断する。
+ * Throws and aborts if saving the state fails (including conflicts).
  */
 export async function watchBlogUpdates(deps: WatchBlogUpdatesDeps, options: WatchBlogUpdatesOptions): Promise<WatchBlogUpdatesResult> {
   const { lodestone } = deps;
@@ -159,7 +159,7 @@ async function processMember(
   return { kind: "processed", notifiedCount: newEntries.length, failed: false };
 }
 
-/** 状態とバージョンを持ち回り、未保存の変更を管理する */
+/** Holds the state and its version, and tracks unsaved changes */
 class StateStore {
   private dirty = false;
 

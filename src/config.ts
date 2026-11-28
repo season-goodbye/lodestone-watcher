@@ -12,12 +12,12 @@ export type Config = {
   logLevel: LogLevel;
 };
 
-/** 環境変数が不足・不正 */
+/** Environment variables are missing or invalid */
 export class ConfigError extends Error {
   override readonly name = "ConfigError";
 }
 
-/** `.env` で `KEY=` のように空にした値は未設定として扱う */
+/** Treats empty values such as `KEY=` in `.env` as unset */
 const emptyAsUndefined = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (value === "" ? undefined : value), schema);
 
 const requiredMessage = (message: string) => (issue: { code: string }) => (issue.code === "invalid_type" ? "required" : message);
@@ -31,8 +31,8 @@ const requiredString = emptyAsUndefined(
 const positiveInt = z.coerce.number().int().positive();
 
 /**
- * Discord で1メッセージに載せられる Embed の最大数。
- * 1メンバーの新着は1メッセージにまとめて送るため、MAX_NOTIFICATIONS_PER_MEMBER の上限になる
+ * Maximum number of embeds in a single Discord message.
+ * New entries of a member are sent in one message, so this caps MAX_NOTIFICATIONS_PER_MEMBER.
  */
 const MAX_EMBEDS_PER_MESSAGE = 10;
 

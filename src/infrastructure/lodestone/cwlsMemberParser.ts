@@ -4,17 +4,17 @@ import { LodestoneParseError } from "./parseError.js";
 
 export type CwlsMemberPage = {
   members: Member[];
-  /** 総メンバー数（`.parts__total`）。表示がなければ undefined */
+  /** Total member count (`.parts__total`); undefined if not shown */
   reportedTotal?: number | undefined;
-  /** 次ページの URL。最終ページなら undefined */
+  /** URL of the next page; undefined on the last page */
   nextPageUrl?: string | undefined;
 };
 
 const CHARACTER_HREF = /\/lodestone\/character\/(\d+)\//;
 
 /**
- * CWLS メンバー一覧ページをパースする。
- * メンバー要素の構造が想定と異なる場合は、取りこぼし（＝脱退扱い）を防ぐため例外を投げる。
+ * Parses a CWLS member list page.
+ * Throws if a member element has an unexpected structure, so no member is missed (and treated as having left).
  */
 export function parseCwlsMemberPage(html: string, baseUrl: string): CwlsMemberPage {
   const $ = cheerio.load(html);

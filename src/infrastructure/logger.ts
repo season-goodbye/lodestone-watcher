@@ -3,7 +3,7 @@ import type { LogFields, Logger } from "../application/ports.js";
 export const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
-/** Cloud Logging の severity */
+/** Cloud Logging severity */
 const SEVERITY: Record<LogLevel, string> = {
   debug: "DEBUG",
   info: "INFO",
@@ -12,8 +12,8 @@ const SEVERITY: Record<LogLevel, string> = {
 };
 
 /**
- * Cloud Logging 向けに1行1JSONで出力するロガー。
- * Cloud Run は標準出力の JSON の `severity` / `message` を解釈する。
+ * Logger that writes one JSON object per line for Cloud Logging.
+ * Cloud Run interprets `severity` and `message` in JSON written to stdout.
  */
 export class JsonLogger implements Logger {
   private readonly minLevel: number;
@@ -50,7 +50,7 @@ export class JsonLogger implements Logger {
   }
 }
 
-/** Error は JSON.stringify すると {} になるため、中身を展開する */
+/** Expands Error objects, which JSON.stringify would otherwise turn into {} */
 function replaceError(_key: string, value: unknown): unknown {
   if (value instanceof Error) {
     return {

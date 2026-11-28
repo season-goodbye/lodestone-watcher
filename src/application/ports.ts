@@ -4,26 +4,26 @@ import type { WatchState } from "../domain/watchState.js";
 
 export type CwlsMemberList = {
   members: Member[];
-  /** Lodestone に表示されている総メンバー数。表示がない場合は undefined */
+  /** Total member count shown on Lodestone; undefined if not shown */
   reportedTotal?: number;
 };
 
 export interface LodestoneClient {
-  /** CWLS のメンバーを全ページ分取得する。取得できなければ例外を投げる */
+  /** Fetches the CWLS members across all pages. Throws if they cannot be fetched. */
   fetchCwlsMembers(cwlsId: string): Promise<CwlsMemberList>;
-  /** メンバーの日記一覧（1ページ目）を取得する。取得できなければ例外を投げる */
+  /** Fetches the first page of the member's blog list. Throws if it cannot be fetched. */
   fetchBlogEntries(member: Member): Promise<BlogEntry[]>;
 }
 
 export interface Notifier {
   /**
-   * 1メンバーの新着記事（古い順）を1回の通知にまとめて送る。
-   * 全件が届くか、まったく届かないかのどちらかになる。リトライしても送れなければ例外を投げる
+   * Sends a member's new entries (oldest first) as a single notification.
+   * Either all entries are delivered or none are. Throws if it still fails after retries.
    */
   notifyNewEntries(member: Member, entries: readonly BlogEntry[]): Promise<void>;
 }
 
-/** 楽観ロック用のバージョン（GCS の世代番号など）。中身は実装に依存する */
+/** Version for optimistic locking (e.g. GCS generation). Its format depends on the implementation. */
 export type StateVersion = string;
 
 export type LoadedState = {
@@ -32,12 +32,12 @@ export type LoadedState = {
 };
 
 export interface StateRepository {
-  /** 状態を読み込む。存在しなければ null */
+  /** Loads the state. Returns null if it does not exist. */
   load(): Promise<LoadedState | null>;
   /**
-   * 状態を保存し、新しいバージョンを返す。
-   * 保存先のバージョンが `expectedVersion` と異なる場合は StateConflictError を投げる。
-   * `expectedVersion` が null の場合は「まだ存在しないこと」を期待する。
+   * Saves the state and returns the new version.
+   * Throws StateConflictError if the stored version differs from `expectedVersion`.
+   * A null `expectedVersion` expects that the state does not exist yet.
    */
   save(state: WatchState, expectedVersion: StateVersion | null): Promise<StateVersion>;
 }

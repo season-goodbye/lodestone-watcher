@@ -1,9 +1,9 @@
-/** Lodestone の日記記事 */
+/** A blog entry on Lodestone */
 export type BlogEntry = {
   entryId: string;
   title: string;
   url: string;
-  /** 投稿日時（UNIX秒） */
+  /** Posted time (UNIX seconds) */
   postedAt: number;
   thumbnailUrl?: string;
 };

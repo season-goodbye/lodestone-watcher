@@ -2,13 +2,13 @@ import type { APIEmbed } from "discord-api-types/v10";
 import type { BlogEntry } from "../../domain/blogEntry.js";
 import type { Member } from "../../domain/member.js";
 
-/** Discord の Embed タイトルの上限文字数 */
+/** Maximum length of a Discord embed title */
 const TITLE_MAX_LENGTH = 256;
 const UNTITLED = "(無題)";
 
 /**
- * 日記1件を Embed にする。
- * サムネイルは 110x110 のため、大きく表示される image ではなく右上の thumbnail に置く
+ * Builds an embed for a blog entry.
+ * The thumbnail is 110x110, so it goes into the small top-right thumbnail instead of the large image.
  */
 export function buildEmbed(member: Member, entry: BlogEntry): APIEmbed {
   return {

@@ -6,7 +6,7 @@ import { parseCwlsMemberPage } from "./cwlsMemberParser.js";
 import { type LodestoneHttpClient, LodestoneHttpError } from "./httpClient.js";
 import { LodestoneParseError } from "./parseError.js";
 
-/** 無限ループ防止用のページ数上限（1ページ50人） */
+/** Page limit to prevent infinite loops (50 members per page) */
 const MAX_MEMBER_PAGES = 40;
 
 export class HttpLodestoneClient implements LodestoneClient {
@@ -38,7 +38,7 @@ export class HttpLodestoneClient implements LodestoneClient {
     return { members: [...members.values()], reportedTotal };
   }
 
-  /** キャラクターが非公開の場合は、日記0件として扱う */
+  /** Treats a private character as having no blog entries */
   async fetchBlogEntries(member: Member): Promise<BlogEntry[]> {
     try {
       return parseBlogListPage(await this.http.getHtml(member.blogListUrl), this.baseUrl);

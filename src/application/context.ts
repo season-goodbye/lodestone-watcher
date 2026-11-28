@@ -2,11 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { LogFields, Logger } from "./ports.js";
 
 /**
- * 1回の実行の中で共有する横断的な依存（ログ・時刻）。
- * 引数で持ち回らずに済むよう AsyncLocalStorage で渡す。
+ * Cross-cutting dependencies (logging and clock) shared within a single run.
+ * Passed via AsyncLocalStorage so they do not have to be threaded through arguments.
  *
- * - 本番は main.ts、テストは各テストで `runWithContext` する
- * - domain は純粋関数のまま保つため、ここを読まない（時刻は引数で受け取る）
+ * - Production code calls `runWithContext` in main.ts; tests call it in each test
+ * - The domain must stay pure, so it never reads this context (it receives the time as an argument)
  */
 export type ExecutionContext = {
   logger: Logger;
@@ -14,11 +14,11 @@ export type ExecutionContext = {
 };
 
 type Store = ExecutionContext & {
-  /** `withLogFields` で積み上げた、ログに自動で付けるフィールド */
+  /** Fields accumulated by `withLogFields`, attached to every log automatically */
   logFields: LogFields;
 };
 
-/** `runWithContext` の外で呼ばれた（コンテキストの入れ忘れ） */
+/** Thrown when called outside `runWithContext` (the context was not set up) */
 export class MissingExecutionContextError extends Error {
   override readonly name = "MissingExecutionContextError";
 }
@@ -29,15 +29,15 @@ export function runWithContext<T>(context: ExecutionContext, fn: () => T): T {
   return storage.run({ ...context, logFields: {} }, fn);
 }
 
-/** `fn` の中で出すログに `fields` を自動で付ける。入れ子にすると外側のフィールドも引き継ぐ */
+/** Attaches `fields` to every log emitted inside `fn`. Nested calls inherit the outer fields. */
 export function withLogFields<T>(fields: LogFields, fn: () => T): T {
   const current = currentStore();
   return storage.run({ ...current, logFields: { ...current.logFields, ...fields } }, fn);
 }
 
 /**
- * コンテキストのロガーを返す。
- * ログを出した時点の `withLogFields` のフィールドを付ける（呼び出し側で渡したフィールドが優先）
+ * Returns the logger of the current context.
+ * Attaches the `withLogFields` fields active at the time of logging (fields passed by the caller take precedence).
  */
 export function getLogger(): Logger {
   currentStore();

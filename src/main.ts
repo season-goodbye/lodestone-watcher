@@ -11,8 +11,8 @@ import { GcsStateRepository } from "./infrastructure/storage/gcsStateRepository.
 import { SkipSaveStateRepository } from "./infrastructure/storage/skipSaveStateRepository.js";
 
 /**
- * コマンドライン引数。
- * - `--skip-save`: 状態を保存しない（ローカルで同じ状態から繰り返し検証する用）
+ * Command line options.
+ * - `--skip-save`: Do not save the state (for repeated local verification from the same state)
  */
 function parseCliOptions(): { skipSave: boolean } {
   const { values } = parseArgs({
@@ -22,8 +22,8 @@ function parseCliOptions(): { skipSave: boolean } {
 }
 
 /**
- * Cloud Run Jobs のエントリポイント。
- * 終了コード: 正常終了 0 / 異常終了・通知に失敗したメンバーあり 1
+ * Entry point for Cloud Run Jobs.
+ * Exit code: 0 on success / 1 on abort or when notifications failed for some members
  */
 async function main(): Promise<number> {
   let config: Config;
@@ -51,7 +51,7 @@ async function main(): Promise<number> {
   return runWithContext({ logger, now: () => new Date() }, () => run(deps, options));
 }
 
-/** ユースケースを実行し、結果を終了コードにする */
+/** Runs the use case and converts the result into an exit code */
 async function run(deps: WatchBlogUpdatesDeps, options: WatchBlogUpdatesOptions): Promise<number> {
   const logger = getLogger();
   try {

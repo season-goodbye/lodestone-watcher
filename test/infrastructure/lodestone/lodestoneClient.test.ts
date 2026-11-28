@@ -7,7 +7,7 @@ import { BASE_URL, readLodestoneFixture } from "../../helpers/fixtures.js";
 const CWLS_ID = "0123456789abcdef0123456789abcdef01234567";
 const CWLS_URL = `${BASE_URL}/lodestone/crossworld_linkshell/${CWLS_ID}/`;
 
-/** 文字列なら 200 の HTML、オブジェクトならエラーレスポンス */
+/** A string is a 200 HTML response; an object is an error response */
 type FakePage = string | { status: number; body: string };
 
 function fakeHttp(pages: Record<string, FakePage>) {

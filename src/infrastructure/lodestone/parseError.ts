@@ -1,4 +1,4 @@
-/** Lodestone の HTML が想定した構造ではない */
+/** The Lodestone HTML does not have the expected structure */
 export class LodestoneParseError extends Error {
   override readonly name = "LodestoneParseError";
 }

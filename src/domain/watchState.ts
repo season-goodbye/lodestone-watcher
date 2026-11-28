@@ -5,7 +5,7 @@ export type MemberState = {
   characterId: string;
   name: string;
   blogListUrl: string;
-  /** 記録済みの最新投稿日時（UNIX秒）。記事が1件もない場合は null */
+  /** Latest recorded posted time (UNIX seconds); null if there are no entries */
   latestPostedAt: number | null;
 };
 
@@ -14,7 +14,7 @@ export type WatchState = {
   cwlsId: string;
   /** ISO 8601 */
   updatedAt: string;
-  /** キャラ ID で引けるようキーをキャラ ID にする（保存形式は infrastructure 側で決める） */
+  /** Keyed by character ID for lookups (the storage format is decided by infrastructure) */
   members: Record<string, MemberState>;
 };
 
@@ -27,10 +27,10 @@ export function findMemberState(state: WatchState, characterId: string): MemberS
 }
 
 /**
- * 新着記事を判定する。
+ * Detects new entries.
  *
- * `投稿日時 > latestPostedAt` の記事を、古い順に最大 `limit` 件返す。
- * 上限を超えた分は latestPostedAt より新しいまま残るため、次回の実行で通知される。
+ * Returns up to `limit` entries with `postedAt > latestPostedAt`, oldest first.
+ * Entries beyond the limit stay newer than latestPostedAt, so they are notified on the next run.
  */
 export function detectNewEntries(memberState: MemberState, entries: readonly BlogEntry[], limit: number): BlogEntry[] {
   const latest = memberState.latestPostedAt;
@@ -41,8 +41,8 @@ export function detectNewEntries(memberState: MemberState, entries: readonly Blo
 }
 
 /**
- * 新規メンバー（状態に存在しないメンバー）を記録する。通知はしない前提。
- * 現在の最新記事の投稿日時を記録し、それ以前の記事は通知対象外にする。
+ * Records a new member (not yet in the state) without notifying.
+ * Records the posted time of the current latest entry so that existing entries are never notified.
  */
 export function recordNewMember(state: WatchState, member: Member, entries: readonly BlogEntry[], now: Date): WatchState {
   const memberState: MemberState = {
@@ -55,8 +55,8 @@ export function recordNewMember(state: WatchState, member: Member, entries: read
 }
 
 /**
- * 記事を通知済みとして記録する（latestPostedAt を進める）。
- * キャラ名・日記一覧 URL も最新の値に更新する。
+ * Marks entries as notified (advances latestPostedAt).
+ * Also updates the character name and blog list URL to the latest values.
  */
 export function markEntriesNotified(state: WatchState, member: Member, entries: readonly BlogEntry[], now: Date): WatchState {
   const current = findMemberState(state, member.characterId);
@@ -76,8 +76,8 @@ export function markEntriesNotified(state: WatchState, member: Member, entries: 
 }
 
 /**
- * CWLS から抜けたメンバーを状態から削除する。
- * 削除対象がいない場合は同じ状態オブジェクトを返す。
+ * Removes members who left the CWLS from the state.
+ * Returns the same state object if nobody was removed.
  */
 export function removeLeftMembers(
   state: WatchState,
@@ -104,7 +104,7 @@ function putMemberState(state: WatchState, memberState: MemberState, now: Date):
   };
 }
 
-/** 記事の投稿日時と現在値のうち最も新しいもの。どちらもなければ null */
+/** The newest of the entries' posted times and the current value; null if neither exists */
 function latestPostedAtOf(entries: readonly BlogEntry[], current: number | null): number | null {
   return entries.reduce<number | null>((latest, entry) => (latest === null ? entry.postedAt : Math.max(latest, entry.postedAt)), current);
 }

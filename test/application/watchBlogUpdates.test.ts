@@ -57,11 +57,11 @@ class FakeLodestone implements LodestoneClient {
 }
 
 class FakeNotifier implements Notifier {
-  /** 届いた記事（通知をまたいで平坦にしたもの） */
+  /** Delivered entries, flattened across notifications */
   sent: { characterId: string; entryId: string }[] = [];
-  /** 1回の通知ごとの記事 ID */
+  /** Entry IDs per notification */
   batches: string[][] = [];
-  /** これらの記事を含む通知は失敗させる */
+  /** Notifications containing these entries fail */
   failingEntryIds = new Set<string>();
 
   async notifyNewEntries(m: Member, entries: readonly BlogEntry[]): Promise<void> {
@@ -95,7 +95,7 @@ class InMemoryStateRepository implements StateRepository {
   }
 }
 
-/** 出したログを記録するロガー */
+/** Logger that records emitted logs */
 class RecordingLogger implements Logger {
   entries: { level: string; message: string; fields: Record<string, unknown> | undefined }[] = [];
   debug = this.record("debug");
@@ -122,7 +122,7 @@ let repository: InMemoryStateRepository;
 let logger: RecordingLogger;
 let deps: WatchBlogUpdatesDeps;
 
-/** ExecutionContext（ログ・固定時刻）の中でユースケースを実行する */
+/** Runs the use case inside an ExecutionContext (logger and fixed clock) */
 const watch = (options: WatchBlogUpdatesOptions = OPTIONS) =>
   runWithContext({ logger, now: () => NOW }, () => watchBlogUpdates(deps, options));
 
@@ -134,7 +134,7 @@ beforeEach(() => {
   deps = { lodestone, notifier, stateRepository: repository };
 });
 
-/** 既存メンバーとして記録済みの状態を用意する */
+/** Prepares a state where the members are already recorded */
 async function recordInitialState(members: Member[], blogs: Record<string, BlogEntry[]>) {
   lodestone.members = members;
   lodestone.blogs = new Map(Object.entries(blogs));

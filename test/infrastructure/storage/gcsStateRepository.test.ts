@@ -31,7 +31,7 @@ const state: WatchState = {
 
 const httpError = (code: number) => Object.assign(new Error(`HTTP ${code}`), { code });
 
-/** GcsStateRepository が使う範囲だけを再現した GCS の fake */
+/** GCS fake that implements only what GcsStateRepository uses */
 class FakeBucket {
   objects = new Map<string, { contents: string; generation: number }>();
   saveCalls: { name: string; options: unknown }[] = [];

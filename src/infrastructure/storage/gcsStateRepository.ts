@@ -3,19 +3,19 @@ import { z } from "zod";
 import { type LoadedState, StateConflictError, type StateRepository, type StateVersion } from "../../application/ports.js";
 import type { MemberState, WatchState } from "../../domain/watchState.js";
 
-/** 状態 JSON 上の投稿日時のタイムゾーン。日本語圏で手で読み書きしやすいよう JST 固定 */
+/** Time zone of posted times in the state JSON. Fixed to JST so Japanese users can read and edit it easily. */
 const JST_OFFSET = "+09:00";
 const JST_OFFSET_SECONDS = 9 * 60 * 60;
 
-/** UNIX 秒 → `2026-01-01T09:00:00+09:00` 形式 */
+/** Formats UNIX seconds as `2026-01-01T09:00:00+09:00` */
 function formatJstIso(unixSeconds: number): string {
   const shifted = new Date((unixSeconds + JST_OFFSET_SECONDS) * 1000);
   return `${shifted.toISOString().slice(0, 19)}${JST_OFFSET}`;
 }
 
 /**
- * JSON 上は ISO 8601（JST）、アプリ内では UNIX 秒として扱う日時。
- * 手で編集しやすいよう、読み込み時は他のオフセットやミリ秒付きも受け付ける
+ * A timestamp stored as ISO 8601 (JST) in JSON and handled as UNIX seconds in the app.
+ * For easier manual editing, other offsets and milliseconds are also accepted when reading.
  */
 const unixSecondsAsJstIso = z.codec(z.iso.datetime({ offset: true }), z.number().int().nonnegative(), {
   decode: (iso) => Math.floor(Date.parse(iso) / 1000),
@@ -30,8 +30,8 @@ const memberStateSchema = z.object({
 });
 
 /**
- * JSON 上は配列（手で読み書きしやすい）、アプリ内ではキャラ ID をキーにしたオブジェクトとして扱うメンバー一覧。
- * 配列では同じキャラが重複しうるため、読み込み時に検証する
+ * Members stored as an array in JSON (easier to read and edit) and handled as an object keyed by character ID in the app.
+ * An array can contain duplicate characters, so this is validated when reading.
  */
 const membersAsArray = z.codec(
   z.array(memberStateSchema).superRefine((members, ctx) => {
@@ -58,12 +58,12 @@ const watchStateSchema = z.object({
   members: membersAsArray,
 });
 
-/** 状態 JSON が壊れている・スキーマと合わない */
+/** The state JSON is malformed or does not match the schema */
 export class InvalidStateError extends Error {
   override readonly name = "InvalidStateError";
 }
 
-/** JSON 文字列を検証して WatchState にする。不正なら InvalidStateError */
+/** Validates a JSON string and converts it into a WatchState. Throws InvalidStateError if invalid. */
 export function parseState(json: string): WatchState {
   let raw: unknown;
   try {
@@ -83,8 +83,8 @@ export function serializeState(state: WatchState): string {
 }
 
 /**
- * 状態 JSON を GCS の1オブジェクトとして読み書きする。
- * 楽観ロックに GCS の世代番号（generation）と `ifGenerationMatch` を使う。
+ * Reads and writes the state JSON as a single GCS object.
+ * Uses the GCS generation and `ifGenerationMatch` for optimistic locking.
  */
 export class GcsStateRepository implements StateRepository {
   constructor(
