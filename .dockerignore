@@ -1,0 +1,15 @@
+# ビルドに必要なのは package*.json / tsconfig*.json / src だけ
+node_modules
+dist
+coverage
+test
+docs
+.temp
+.zed
+.github
+.git
+*.log
+
+# 秘密情報をイメージに含めない
+.env
+.env.*
