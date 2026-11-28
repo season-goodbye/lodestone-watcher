@@ -1,3 +1,4 @@
+import type { RESTPostAPIWebhookWithTokenJSONBody, RESTRateLimit } from "discord-api-types/v10";
 import type { Notifier } from "../../application/ports.js";
 import type { BlogEntry } from "../../domain/blogEntry.js";
 import type { Member } from "../../domain/member.js";
@@ -54,7 +55,7 @@ export class DiscordWebhookNotifier implements Notifier {
       embeds: entries.map((entry) => buildEmbed(member, entry)),
       // 日記タイトルなどに含まれる @everyone 等でメンションが飛ばないようにする
       allowed_mentions: { parse: [] },
-    });
+    } satisfies RESTPostAPIWebhookWithTokenJSONBody);
     const maxRetries = this.options.maxRetries ?? DEFAULT_MAX_RETRIES;
 
     for (let attempt = 0; ; attempt++) {
@@ -92,10 +93,11 @@ function retryAfterMs(response: Response, responseBody: string): number {
 
 function parseRetryAfterFromBody(responseBody: string): number | undefined {
   try {
-    const parsed: unknown = JSON.parse(responseBody);
-    if (typeof parsed === "object" && parsed !== null && "retry_after" in parsed) {
-      const value = Number(parsed.retry_after);
-      return Number.isFinite(value) && value >= 0 ? value : undefined;
+    // 外部からの入力のため、型は Partial として扱い値を検証する
+    const parsed = JSON.parse(responseBody) as Partial<RESTRateLimit> | null;
+    const value = parsed?.retry_after;
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      return value;
     }
   } catch {
     // JSON でなければヘッダーにフォールバックする

@@ -49,7 +49,7 @@ describe("buildEmbed", () => {
   });
 
   it("タイトルは256文字に切り詰める", () => {
-    const title = buildEmbed(member, { ...entry, title: "あ".repeat(300) }).title;
+    const title = buildEmbed(member, { ...entry, title: "あ".repeat(300) }).title ?? "";
     expect([...title]).toHaveLength(256);
     expect(title.endsWith("…")).toBe(true);
   });

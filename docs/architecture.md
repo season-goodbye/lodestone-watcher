@@ -21,6 +21,7 @@
 | 本体 | `@google-cloud/storage` | 状態 JSON の読み書き |
 | 本体 | `zod` | 状態 JSON・設定値のスキーマ検証 |
 | 開発 | `typescript`（v7） | 型チェック・ビルド |
+| 開発 | `discord-api-types` | Discord Webhook の body・Embed・429 レスポンスの型（`import type` のみで使うため実行時には不要） |
 | 開発 | `tsx` | ローカル開発時の `.ts` 直接実行（本番では使わない） |
 | 開発 | `vitest` | テスト |
 | 開発 | `@biomejs/biome` | lint + format |

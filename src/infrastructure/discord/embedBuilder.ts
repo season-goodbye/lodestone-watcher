@@ -1,23 +1,16 @@
+import type { APIEmbed } from "discord-api-types/v10";
 import type { BlogEntry } from "../../domain/blogEntry.js";
 import type { Member } from "../../domain/member.js";
-
-/** Discord Embed（使う項目のみ） */
-export type DiscordEmbed = {
-  author: { name: string; url: string; icon_url?: string | undefined };
-  title: string;
-  url: string;
-  description: string;
-  /** ISO 8601 */
-  timestamp: string;
-  /** 右上に小さく表示される画像（Lodestone のサムネイルは 110x110 のため image ではなく thumbnail） */
-  thumbnail?: { url: string } | undefined;
-};
 
 /** Discord の Embed タイトルの上限文字数 */
 const TITLE_MAX_LENGTH = 256;
 const UNTITLED = "(無題)";
 
-export function buildEmbed(member: Member, entry: BlogEntry): DiscordEmbed {
+/**
+ * 日記1件を Embed にする。
+ * サムネイルは 110x110 のため、大きく表示される image ではなく右上の thumbnail に置く
+ */
+export function buildEmbed(member: Member, entry: BlogEntry): APIEmbed {
   return {
     author: { name: member.name, url: member.characterUrl, icon_url: member.avatarUrl },
     title: truncate(entry.title || UNTITLED, TITLE_MAX_LENGTH),
