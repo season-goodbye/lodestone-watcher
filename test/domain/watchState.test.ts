@@ -69,9 +69,9 @@ describe("detectNewEntries", () => {
     expect(detectNewEntries(state, entries, 5).map((e) => e.entryId)).toEqual(["1", "2"]);
   });
 
-  it("上限を超えた場合は古い順に limit 件だけ返す", () => {
+  it("上限を超えた場合は新しい方から limit 件を、古い順に並べて返す", () => {
     const entries = [entry(104, 1400), entry(103, 1300), entry(102, 1200), entry(101, 1100)];
-    expect(detectNewEntries(memberState(), entries, 2).map((e) => e.entryId)).toEqual(["101", "102"]);
+    expect(detectNewEntries(memberState(), entries, 2).map((e) => e.entryId)).toEqual(["103", "104"]);
   });
 
   it("記事がなければ空", () => {

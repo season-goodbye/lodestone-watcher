@@ -215,16 +215,28 @@ describe("watchBlogUpdates", () => {
       expect(notifier.sent).toEqual([{ characterId: "10000001", entryId: "101" }]);
     });
 
-    it("1メンバーあたりの通知は上限件数までで、残りは次回に通知する", async () => {
+    it("1メンバーあたりの通知は新しい方から上限件数までで、それより古い新着は通知しない", async () => {
       await recordInitialState([member(1)], { "10000001": [entry(100, 1000)] });
       lodestone.blogs.set("10000001", [entry(103, 1300), entry(102, 1200), entry(101, 1100), entry(100, 1000)]);
       const options = { ...OPTIONS, maxNotificationsPerMember: 2 };
 
       await watch(options);
-      expect(notifier.sent.map((s) => s.entryId)).toEqual(["101", "102"]);
+      expect(notifier.sent.map((s) => s.entryId)).toEqual(["102", "103"]);
 
       await watch(options);
-      expect(notifier.sent.map((s) => s.entryId)).toEqual(["101", "102", "103"]);
+      expect(notifier.sent.map((s) => s.entryId)).toEqual(["102", "103"]);
+    });
+
+    it("記事なしで記録したメンバーの過去の日記が見えるようになっても、新しい方から上限件数だけ通知する", async () => {
+      // 非公開のキャラは記事0件として記録される
+      await recordInitialState([member(1)], {});
+      lodestone.blogs.set("10000001", [entry(103, 1300), entry(102, 1200), entry(101, 1100), entry(100, 1000)]);
+      const options = { ...OPTIONS, maxNotificationsPerMember: 2 };
+
+      await watch(options);
+      await watch(options);
+
+      expect(notifier.batches).toEqual([["102", "103"]]);
     });
   });
 

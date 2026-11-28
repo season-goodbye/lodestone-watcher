@@ -29,15 +29,17 @@ export function findMemberState(state: WatchState, characterId: string): MemberS
 /**
  * Detects new entries.
  *
- * Returns up to `limit` entries with `postedAt > latestPostedAt`, oldest first.
- * Entries beyond the limit stay newer than latestPostedAt, so they are notified on the next run.
+ * Returns the newest `limit` entries with `postedAt > latestPostedAt`, sorted oldest first.
+ * Older entries beyond the limit are never notified: marking the returned entries as notified
+ * advances latestPostedAt past them. This keeps a member whose past entries suddenly become
+ * visible (e.g. a private character turned public) from flooding the channel.
  */
 export function detectNewEntries(memberState: MemberState, entries: readonly BlogEntry[], limit: number): BlogEntry[] {
   const latest = memberState.latestPostedAt;
   return entries
     .filter((entry) => latest === null || entry.postedAt > latest)
     .toSorted(compareByPostedAtAsc)
-    .slice(0, limit);
+    .slice(-limit);
 }
 
 /**
