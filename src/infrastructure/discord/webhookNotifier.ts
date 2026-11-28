@@ -13,8 +13,12 @@ export type DiscordWebhookNotifierOptions = {
   sleep?: (ms: number) => Promise<void>;
 };
 
+/** Maximum length of the response body included in the error message */
+const ERROR_BODY_MAX_LENGTH = 500;
+
 /**
  * The Discord webhook returned an error.
+ * The message includes the (truncated) response body, which explains the error (e.g. an invalid embed).
  * The webhook URL is a secret, so it is never included in the message.
  */
 export class DiscordWebhookError extends Error {
@@ -24,8 +28,12 @@ export class DiscordWebhookError extends Error {
     readonly status: number,
     readonly responseBody: string,
   ) {
-    super(`Discord webhook responded with HTTP ${status}`);
+    super(`Discord webhook responded with HTTP ${status}: ${truncate(responseBody, ERROR_BODY_MAX_LENGTH)}`);
   }
+}
+
+function truncate(text: string, maxLength: number): string {
+  return text.length <= maxLength ? text : `${text.slice(0, maxLength)}…`;
 }
 
 const DEFAULT_MAX_RETRIES = 3;
